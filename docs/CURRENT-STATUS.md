@@ -1,0 +1,35 @@
+# 현재 상태
+
+확인일: 2026-11-25 (Asia/Seoul)
+
+## 등록 대상
+
+- 로컬 프로젝트: `E:\Codex\Media-Toolkit-Installer`
+- GitHub: `SoonCheol/Media-Toolkit-Installer`, 비공개 저장소, `main` 브랜치
+- 등록 전에는 로컬 `.git`과 원격 설정이 없었고, 계정의 기존 저장소 목록에 같은 프로젝트가 없었다.
+- 등록 작업은 기존 프로그램 소스와 설치 스크립트의 내용을 바꾸지 않는다.
+
+## 확인한 배포 구조
+
+- 확장 manifest 버전: `1.0.2`. `manifest.json`의 공개키와 `extension-id.txt`는 보존한다.
+- 설치: CMD에서 PowerShell을 호출하며 `%LOCALAPPDATA%\MediaToolkit`에 `app/`을 `robocopy /E`로 복사한다. 번들 Python 검사, 두 Native Messaging 호스트의 launcher·manifest 생성, 현재 사용자 레지스트리 등록, Whale 압축해제 확장 로드 요청 순서다.
+- 업데이트: 현재 소스에 별도 자동 업데이트·버전 검사·롤백 로직은 없다. 같은 설치 스크립트를 새 배포본에서 다시 실행하는 수동 갱신 경로만 확인했다. 복사 시 제거된 파일은 자동 정리되지 않는다.
+- Music/Video 호스트는 각각 로컬 yt-dlp와 FFmpeg를 호출한다. Deno는 번들 실행 경로에 놓이고 생성되는 launcher의 `PATH`에 추가된다.
+
+## Git 제외 범위
+
+| 패턴/경로 | 이유 |
+| --- | --- |
+| `app/runtime/python/*` 중 `LICENSE.txt` 제외 | 3,438개 파일의 번들 CPython·설치 패키지·캐시. 배포물 재구성 시 필요 |
+| `app/runtime/bin/` | Deno 실행 파일 |
+| `app/hosts/*/*.exe` | Music/Video 각각의 yt-dlp·FFmpeg·FFprobe 실행 파일 6개 |
+| `__pycache__/`, `*.py[cod]` | Python 캐시 |
+| `app/hosts/*/launch.cmd`, `app/hosts/*/native-host.json` | 설치 중 생성되는 사용자별 경로·등록 파일 |
+| `build/`, `dist/`, `out/`, `release/`, 압축·설치 패키지 | 빌드·배포 산출물 |
+| `.env*`, 인증서·개인키·토큰 파일, 로그·임시 파일 | 로컬 설정과 인증정보·실행 기록 |
+
+제외 파일은 로컬에서 삭제하지 않았다. 필수 바이너리의 위치·버전·재구성 절차는 [BUILD.md](BUILD.md)에 기록했다.
+
+## 검증 경계
+
+등록 작업에서는 파일 목록, 바이너리 버전과 SHA-256, 일차 소스의 인증정보 패턴을 확인했다. 실제 설치, 레지스트리 변경, 다운로드 기능 실행은 수행하지 않았다.

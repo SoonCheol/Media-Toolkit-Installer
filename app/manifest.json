@@ -1,0 +1,51 @@
+{
+  "manifest_version": 3,
+  "name": "Media Toolkit",
+  "version": "1.0.2",
+  "description": "yt-dlp + ffmpeg.exe로 타임라인 분할 - exe는 확장폴더에 넣기",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "downloads",
+    "offscreen",
+    "storage",
+    "nativeMessaging",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://www.youtube.com/*",
+    "https://*.ytimg.com/*"
+  ],
+  "action": {
+    "default_popup": "shell.html",
+    "default_title": "Media Toolkit",
+    "default_icon": {
+      "16": "icons/media-toolkit-16.png",
+      "32": "icons/media-toolkit-32.png",
+      "48": "icons/media-toolkit-48.png",
+      "128": "icons/media-toolkit-128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/media-toolkit-16.png",
+    "32": "icons/media-toolkit-32.png",
+    "48": "icons/media-toolkit-48.png",
+    "128": "icons/media-toolkit-128.png"
+  },
+  "background": {
+    "service_worker": "Music/background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*"
+      ],
+      "js": [
+        "Music/timeline.js",
+        "Music/Content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsGUN7eEOOpxzunOIILOGRLzH5roXtHDRjZ4mGiMsWIR0+pSJPs1ZclY+spCvDAi/vl5B1PLN5m3W/OtV+GooKyVidoiVzs7XLJlYCRfOVwYjX0Lse90sX4tRvfBVk5WHyxRUxLbtQ1qiqGLpuqTMeNC0pZEy62YIA49jmovEsWyZ4ZPDD+umq6U10KgI0i3coDOM/mubUhkTHN3bpCabfQaX2HqbGh8ZAK5/8k3zZ0la5QszbVZPBhz6njvXg99jRQ9OzuihkyCbG9Msl3g+IHBLVsPLJbL8ODe/Lo2LawcY8xuvZUoEia3R9i0AZ5mRvxUkY6K0Ya/+LjX2vFuGNwIDAQAB"
+}

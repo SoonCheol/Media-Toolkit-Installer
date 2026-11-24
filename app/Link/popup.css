@@ -1,0 +1,18 @@
+* { box-sizing: border-box; }
+body { width: 100%; margin: 0; background: #f8f7fc; color: #261b3d; font: 13px/1.5 "Segoe UI", sans-serif; }
+header { display: flex; align-items: center; gap: 10px; padding: 15px; background: linear-gradient(110deg, #eee5ff, #fff); border-bottom: 1px solid #e6def4; }
+h1 { margin: 0; font-size: 17px; }
+.version { padding: 1px 7px; border: 1px solid #dfd0fa; border-radius: 999px; background: #f3ebff; color: #58328f; font-size: 11px; font-weight: 700; }
+main { display: grid; gap: 12px; padding: 14px; }
+section { padding: 10px; border: 1px solid #e7e0f0; border-radius: 10px; background: #fff; }
+.field-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+h2 { margin: 0; font-size: 13px; }
+.field { min-height: 34px; max-height: 128px; overflow: auto; padding: 7px 9px; border-radius: 6px; background: #f6f3fb; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; user-select: text; }
+.field.url { font-family: Consolas, monospace; }
+button { min-width: 48px; padding: 3px 8px; border: 1px solid #d7c8f2; border-radius: 6px; background: #f2eaff; color: #55288f; font: inherit; font-weight: 700; cursor: pointer; }
+button:hover:not(:disabled) { background: #e7d9ff; }
+button:disabled { opacity: .5; cursor: default; }
+button:focus-visible, .field:focus-visible { outline: 2px solid #8052df; outline-offset: 2px; }
+#status { margin: 0; color: #625372; font-size: 12px; }
+
+

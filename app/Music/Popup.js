@@ -1,0 +1,256 @@
+function audioOptions() {
+  return {
+    quality: document.getElementById('qualitySelect').value,
+    cover: document.getElementById('thumbCheck').checked
+  };
+}
+
+function requestMusicHost(payload) {
+  return new Promise((resolve, reject) => {
+    chrome.runtime.sendNativeMessage('com.media_toolkit.music', payload, response => {
+      const error = chrome.runtime.lastError?.message;
+      if (error || response?.status !== 'ok') {
+        reject(new Error(error || response?.error || '호스트가 응답을 반환하지 않았습니다.'));
+        return;
+      }
+      resolve(response);
+    });
+  });
+}
+
+let currentInfo = null;
+let parsedTracks = [];
+let userHasCleared = false;
+
+function renderTracks(tracks) {
+  const infoEl = document.getElementById('parseInfo');
+  if (!tracks.length) {
+    infoEl.textContent = '0 트랙';
+    return;
+  }
+  infoEl.textContent = tracks.length + ' 트랙';
+}
+
+let pendingDownload = null;
+
+function showConfirmModal(tracks, safeTitle){
+  return new Promise(function(resolve){
+    const modal = document.getElementById('confirmModal');
+    const title = document.getElementById('modalTitle');
+    const list = document.getElementById('modalList');
+    title.textContent = tracks.length + '개 트랙을 저장할까요?';
+    list.replaceChildren();
+    tracks.forEach((track, index) => {
+      const row = document.createElement('div');
+      row.style.cssText = 'padding:4px 0; border-bottom:1px solid #f0f0f0; overflow-wrap:anywhere';
+      const time = document.createElement('span');
+      time.style.color = '#777';
+      time.textContent = ' (' + track.time + ')';
+      row.append(String(index + 1).padStart(2, '0') + '. ' + track.name, time);
+      list.append(row);
+    });
+    const destination = document.createElement('div');
+    destination.style.marginTop = '8px';
+    destination.textContent = '저장폴더: Downloads/Youtube Download/Audio' + (safeTitle ? '/' + safeTitle : '');
+    list.append(destination);
+    modal.classList.remove('hidden');
+    pendingDownload = resolve;
+  });
+}
+
+function closeConfirmModal(result){
+  const modal = document.getElementById('confirmModal');
+  if(modal) modal.classList.add('hidden');
+  if(pendingDownload){ pendingDownload(result); pendingDownload = null; }
+}
+
+async function loadVideoInfo() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const playlistButton = document.getElementById('extractPlaylist');
+  const url = tab?.url ? new URL(tab.url) : null;
+  const playlistId = url?.hostname === 'www.youtube.com' && url.searchParams.get('list');
+  if (playlistId) {
+    playlistButton.dataset.url = 'https://www.youtube.com/playlist?list=' + encodeURIComponent(playlistId);
+    playlistButton.disabled = false;
+  }
+  if (url?.hostname !== 'www.youtube.com' || url.pathname !== '/watch') {
+    document.getElementById('videoTitle').textContent = '유튜브 영상 페이지에서 실행하세요';
+    return;
+  }
+  try {
+    const info = await chrome.tabs.sendMessage(tab.id, { type: 'GET_VIDEO_INFO' });
+    currentInfo = info;
+    if(currentInfo) currentInfo.safeTitle = currentInfo.safeTitle.replace(/[\\/:*?"<>|]/g, '_');
+    if (info.thumbnail) document.getElementById('thumbnail').src = info.thumbnail;
+    document.getElementById('videoTitle').textContent = info.title;
+    document.getElementById('videoUrl').textContent = info.videoId ? 'youtube.com/watch?v=' + info.videoId : info.url;
+    const textarea = document.getElementById('timelineInput');
+    if (!userHasCleared) {
+      if (!textarea.value) {
+        textarea.value = '';
+        parsedTracks = [];
+        renderTracks(parsedTracks);
+      }
+    }
+  } catch(e) {
+    console.error(e);
+  }
+}
+
+document.getElementById('timelineInput').addEventListener('input', function(e) {
+  parsedTracks = parseTimeline(e.target.value);
+  renderTracks(parsedTracks);
+});
+
+const textarea = document.getElementById('timelineInput');
+textarea.addEventListener('dragover', function(e){ e.preventDefault(); textarea.style.borderColor = '#7C4DFF'; });
+textarea.addEventListener('dragleave', function(e){ textarea.style.borderColor = '#ddd'; });
+textarea.addEventListener('drop', async function(e){
+  e.preventDefault();
+  textarea.style.borderColor = '#ddd';
+  const file = e.dataTransfer.files[0];
+  if (file && file.name.toLowerCase().endsWith('.txt')) {
+    const text = await file.text();
+    textarea.value = text;
+    parsedTracks = parseTimeline(text);
+    renderTracks(parsedTracks);
+  }
+});
+
+document.getElementById('fetchDescBtn').addEventListener('click', async function() {
+  const btn = document.getElementById('fetchDescBtn');
+  const originalText = btn.textContent;
+  btn.textContent = '가져오는 중...';
+  btn.disabled = true;
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const info = await chrome.tabs.sendMessage(tab.id, { type: 'GET_DESCRIPTION_TIMELINE' });
+    const source = info.timelineSource || '';
+    if (!source) {
+      btn.textContent = originalText;
+      btn.disabled = false;
+      return;
+    }
+    parsedTracks = parseTimeline(source);
+    textarea.value = parsedTracks.map(({time, name}) => time + ' ' + name).join('\n');
+    renderTracks(parsedTracks);
+    userHasCleared = false;
+  } catch(e) {
+    console.error(e);
+  } finally {
+    btn.textContent = originalText;
+    btn.disabled = false;
+  }
+});
+
+document.getElementById('clearBtn')?.addEventListener('click', async function() {
+  const taClear = document.getElementById('timelineInput');
+  if (taClear) {
+    taClear.value = '';
+    parsedTracks = [];
+    renderTracks(parsedTracks);
+    taClear.style.height = '122px';
+    taClear.focus();
+    userHasCleared = true;
+    if (currentInfo) currentInfo.timelineSource = '';
+  }
+});
+
+document.getElementById('extractCurrent').addEventListener('click', async function() {
+  const btn = document.getElementById('extractCurrent');
+  const textArea = document.getElementById('timelineInput');
+  
+  if (!currentInfo) {
+    try { const data = await chrome.storage.local.get('lastVideoInfo'); if (data.lastVideoInfo) currentInfo = data.lastVideoInfo; } catch(e){}
+  }
+  if (!currentInfo) {
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      const fallbackTitle = tab ? (tab.title || 'YouTube_Music') : 'YouTube_Music';
+      currentInfo = { title: fallbackTitle, safeTitle: fallbackTitle.replace(/[\\/:*?"<>|]/g, '_'), videoId: (tab && tab.url && tab.url.match(/v=([^&]+)/) || [])[1] || '', url: tab ? tab.url : '', thumbnail: '' };
+    } catch(e){
+      currentInfo = { title: 'YouTube_Music', safeTitle: 'YouTube_Music', videoId: '', url: '', thumbnail: '' };
+    }
+  }
+
+  const split = document.getElementById('splitToggle').checked;
+  const parsed = split ? parseTimeline(textArea.value) : [];
+  const shouldSplit = parsed.length > 0;
+  
+  const tracksToSave = shouldSplit ? parsed : [{ time: "00:00", name: currentInfo.title }];
+
+  const safeTitle = currentInfo.safeTitle || 'YouTube_Music';
+
+  const confirmed = await showConfirmModal(tracksToSave, shouldSplit ? safeTitle : "");
+  if (!confirmed) return;
+
+  btn.disabled = true;
+  btn.textContent = tracksToSave.length + '개 저장 시작...';
+
+  try {
+    const result = await requestMusicHost({
+      url: currentInfo.url, title: currentInfo.title, split: shouldSplit,
+      tracks: tracksToSave.map(({time, name}) => [time, name]), ...audioOptions()
+    });
+    btn.textContent = result.count + '개 처리 요청됨';
+    setTimeout(function(){
+      btn.disabled = false;
+      btn.textContent = '현재 영상의 음악 추출';
+    }, 2000);
+    const msg = document.createElement('div');
+    msg.style.cssText = 'position:fixed;bottom:10px;left:10px;right:10px;background:#7C4DFF;color:white;padding:12px;border-radius:10px;font-size:11px;z-index:9999';
+    msg.textContent = '처리 창에서 완료 여부를 확인하세요. 저장 위치: ' + result.folder;
+    document.body.appendChild(msg);
+    setTimeout(function(){ msg.remove(); }, 5000);
+  } catch(e) {
+    console.error(e);
+    alert('다운로드 실패: ' + (e.message || '백그라운드 통신 오류'));
+    btn.disabled = false;
+    btn.textContent = '현재 영상의 음악 추출';
+  }
+});
+
+document.getElementById('modalCancel')?.addEventListener('click', function(){ closeConfirmModal(false); });
+document.getElementById('modalConfirm')?.addEventListener('click', function(){ closeConfirmModal(true); });
+document.getElementById('confirmModal')?.addEventListener('click', function(e){ if(e.target.id==='confirmModal') closeConfirmModal(false); });
+document.getElementById('closeBtn')?.addEventListener('click', function(){ window.close(); });
+document.addEventListener('DOMContentLoaded', loadVideoInfo);
+
+
+
+
+document.getElementById('extractPlaylist').addEventListener('click', async function () {
+  if (!this.dataset.url) return;
+  this.disabled = true;
+  const originalText = this.textContent;
+  try {
+    this.textContent = '플레이리스트 목록 불러오는 중…';
+    const playlist = await requestMusicHost({
+      url: this.dataset.url, playlist: true, listOnly: true
+    });
+    this.textContent = originalText;
+    const selectedIds = await choosePlaylistEntries(playlist.entries);
+    if (!selectedIds.length) return;
+    const result = await requestMusicHost({
+      url: this.dataset.url, playlist: true, selectedIds, playlistTitle: playlist.playlistTitle,
+      titles: Object.fromEntries(playlist.entries.filter(entry => selectedIds.includes(entry.id)).map(entry => [entry.id, entry.title])),
+      ...audioOptions()
+    });
+    alert('선택한 영상의 처리 요청을 보냈습니다. 완료 여부는 명령창에서 확인하세요.\n' + result.folder);
+  } catch (error) {
+    alert('플레이리스트 처리 실패: ' + error.message);
+  } finally {
+    this.textContent = originalText;
+    this.disabled = false;
+  }
+});
+
+
+
+
+
+
+
+
+
+

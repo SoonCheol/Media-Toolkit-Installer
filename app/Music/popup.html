@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>음악 다운로더 v2.1.1</title>
+<link rel="stylesheet" href="popup.css">
+<link rel="stylesheet" href="../panel.css"></head>
+<body>
+<div class="popup-card">
+  <header class="header">
+    <img class="feature-icon" src="../icons/feature-music.svg" alt="">
+    <div class="header-title"><h1>음악 다운로더</h1><small id="extensionVersion" class="version-badge">v2.1.1</small></div>
+    <div class="header-actions">
+      <button id="closeBtn" aria-label="닫기">✕</button>
+    </div>
+  </header>
+
+  <div class="video-section">
+    <img id="thumbnail" class="thumb" src="" alt="thumbnail">
+    <div class="video-info">
+      <div id="videoTitle" class="title">로딩 중...</div>
+      <div class="url-box">
+        <span class="url-icon">🔗</span>
+        <span id="videoUrl" class="url-text">감지 중...</span>
+      </div>
+      
+    </div>
+  </div>
+
+  <div class="quality-section">
+    <select id="qualitySelect">
+      <option value="mp3-320">🎧 AUDIO - mp3 320kbps (Music Only)</option>
+      <option value="mp3-192">🎧 AUDIO - mp3 192kbps</option>
+      <option value="wav">🎧 AUDIO - WAV</option>
+      <option value="m4a">🎧 AUDIO - M4A</option>
+    </select>
+  </div>
+
+  <div class="button-group" id="initialActions">
+    <button id="extractCurrent" class="btn primary">✨ 현재 영상의 음악 추출</button>
+    <button id="extractPlaylist" class="btn secondary" disabled>☰ 플레이리스트 음악 추출</button>
+  </div>
+
+<div class="divider"></div>
+
+  <div id="playlist-slot" hidden></div><div class="timeline-section" id="playlist-original">
+    <div class="section-header">
+      <span class="new-badge">NEW</span>
+      <span>음악을 타임스탬프로 분할</span>
+      <label class="toggle">
+        <input type="checkbox" id="splitToggle" checked>
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <div class="auto-source">
+      <button id="fetchDescBtn" class="small-btn">설명란에서 타임스탬프 가져오기</button>
+      <button id="clearBtn" class="small-btn" style="margin-left:auto; color:#ff4d8d; border-color:#ff8cb3;">🗑️ 내용 지우기</button>
+    </div>
+
+    <textarea id="timelineInput" rows="10" placeholder="TimeStemp.txt 파일 드래그앤드롭 & 붙여넣기 가능"></textarea>
+
+    <div id="parseInfo" class="parse-info">6 트랙 · 7 라인 · regex: \d{1,2}:\d{2}(?::\d{2})?</div>
+
+    <div class="options">
+      <label><input type="checkbox" id="thumbCheck" checked> 썸네일을 mp3 앨범아트로 포함</label>
+    </div>
+  </div>
+
+  <div class="footer">
+    저장 : Downloads/Youtube Download/Audio
+  </div>
+</div>
+
+<div id="confirmModal" class="modal hidden">
+  <div class="modal-content">
+    <h3 id="modalTitle">저장 확인</h3>
+    <div id="modalList" class="modal-list"></div>
+    <div class="modal-actions">
+      <button id="modalCancel" class="btn secondary">취소</button>
+      <button id="modalConfirm" class="btn primary">추출</button>
+    </div>
+  </div>
+</div>
+
+<script src="timeline.js"></script><script src="Popup.js"></script>
+<script src="../selection.js"></script></body>
+</html>
+
+
+
+
+
+
+
+
+

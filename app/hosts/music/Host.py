@@ -1,0 +1,185 @@
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+from urllib.parse import parse_qs, urlsplit
+
+BASE = Path(__file__).resolve().parent
+sys.path.insert(0, str(BASE.parent))
+from paths import download_root, playlist_folder, publish, safe_name
+
+OUTPUT = download_root("Audio")
+FORMATS = {
+    "mp3-320": ("mp3", ["-c:a", "libmp3lame", "-b:a", "320k"]),
+    "mp3-192": ("mp3", ["-c:a", "libmp3lame", "-b:a", "192k"]),
+    "wav": ("wav", ["-c:a", "pcm_s16le"]),
+    "m4a": ("m4a", ["-c:a", "aac", "-b:a", "192k"]),
+}
+
+
+def seconds(value):
+    if not re.fullmatch(r"\d{1,4}:[0-5]\d(?::[0-5]\d)?", value):
+        raise ValueError(f"Invalid timestamp: {value}")
+    total = 0
+    for part in value.split(":"):
+        total = total * 60 + int(part)
+    return total
+
+
+def valid_video_id(value):
+    return isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]{11}", value) is not None
+
+
+def prepare(message):
+    url = message["url"]
+    parsed = urlsplit(url)
+    if parsed.scheme != "https" or parsed.hostname not in {"www.youtube.com", "youtube.com", "music.youtube.com", "youtu.be"}:
+        raise ValueError("Expected an HTTPS YouTube URL")
+    quality = message.get("quality", "mp3-320")
+    if quality not in FORMATS:
+        raise ValueError("Invalid audio format")
+    job = {"url": url, "quality": quality, "cover": message.get("cover") is True}
+    if message.get("playlist"):
+        playlist_id = parse_qs(parsed.query).get("list", [""])[0]
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", playlist_id):
+            raise ValueError("Invalid YouTube playlist ID")
+        job.update(url=f"https://www.youtube.com/playlist?list={playlist_id}", playlist=playlist_id,
+                   title=message.get("playlistTitle"), selectedIds=message.get("selectedIds"))
+        return job
+    tracks = [(seconds(time), safe_name(name)) for time, name in message.get("tracks", [])]
+    split = message.get("split", bool(tracks))
+    if split and (not tracks or any(a[0] >= b[0] for a, b in zip(tracks, tracks[1:]))):
+        raise ValueError("Track timestamps must be unique and in ascending order")
+    job.update(title=safe_name(message.get("title")), tracks=tracks if split else [])
+    return job
+
+
+def stage(label, args, **kwargs):
+    print(label, flush=True)
+    try:
+        return subprocess.run(args, check=True, **kwargs)
+    except subprocess.CalledProcessError as error:
+        raise RuntimeError(f"{label} (exit {error.returncode})") from error
+
+
+def extract_audio(job, url, folder, prefix=""):
+    extension, codec = FORMATS[job["quality"]]
+    with tempfile.TemporaryDirectory(prefix=".media-toolkit-", dir=folder) as directory:
+        work = Path(directory)
+        art = job["cover"] and extension == "mp3"
+        args = [str(BASE / "yt-dlp.exe"), "--no-playlist", "--ffmpeg-location", str(BASE),
+                "--no-simulate", "--progress", "-f", "bestaudio/best", "--print-to-file", "after_move:filepath", str(work / "source.txt"),
+                "-o", str(work / "source.%(ext)s")]
+        if art:
+            args += ["--write-thumbnail", "--convert-thumbnails", "jpg"]
+        stage("[1] Reading video information and downloading source audio", args + ["--", url])
+        source = Path((work / "source.txt").read_text(encoding="utf-8").strip())
+        if source.parent != work or not source.is_file():
+            raise RuntimeError("Downloaded source audio was not found")
+        cover = work / "source.jpg"
+        if art and not cover.is_file():
+            print("Thumbnail unavailable; saving without cover art.", flush=True)
+        tracks = job.get("tracks") or [(0, job["title"])]
+        outputs = []
+        for index, (start, name) in enumerate(tracks):
+            number = f"{index + 1:02}. " if job.get("tracks") else prefix
+            output = work / f"{number}{name}.{extension}"
+            ffmpeg = [str(BASE / "ffmpeg.exe"), "-nostdin", "-ss", str(start), "-i", str(source)]
+            if art and cover.is_file():
+                ffmpeg += ["-i", str(cover), "-map", "0:a:0", "-map", "1:v:0", "-c:v", "mjpeg", "-disposition:v", "attached_pic"]
+            else:
+                ffmpeg += ["-map", "0:a:0"]
+            if index + 1 < len(tracks):
+                ffmpeg += ["-t", str(tracks[index + 1][0] - start)]
+            stage(f"[2] Encoding {index + 1}/{len(tracks)}: {name}", ffmpeg + codec + [str(output)])
+            if not output.stat().st_size:
+                raise RuntimeError(f"Empty output: {output.name}")
+            outputs.append(output)
+        print("[3] Saving verified outputs and cleaning temporary files", flush=True)
+        for output in outputs:
+            publish(output, folder)
+    return len(outputs)
+
+
+def extract(job):
+    folder = Path(job["folder"])
+    folder.mkdir(parents=True, exist_ok=True)
+    if job.get("playlist"):
+        count = 0
+        for index, video_id in enumerate(job["selectedIds"], 1):
+            title = job.get("titles", {}).get(video_id) or video_id
+            print(f"Playlist {index}/{len(job['selectedIds'])}: {title}", flush=True)
+            count += extract_audio({**job, "title": safe_name(title)}, f"https://www.youtube.com/watch?v={video_id}",
+                                   folder, f"{index:03}. ")
+    else:
+        count = extract_audio(job, job["url"], folder)
+    print(f"Completed: {count} audio file(s)\nLocation: {folder}", flush=True)
+
+
+def respond(message):
+    data = json.dumps(message).encode("utf-8")
+    sys.stdout.buffer.write(len(data).to_bytes(4, "little") + data)
+    sys.stdout.buffer.flush()
+
+
+def serve():
+    try:
+        size = int.from_bytes(sys.stdin.buffer.read(4), "little")
+        if not 0 < size <= 1024 * 1024:
+            raise ValueError("Invalid native message size")
+        message = json.loads(sys.stdin.buffer.read(size))
+        job = prepare(message)
+        if job.get("playlist") and message.get("listOnly"):
+            result = subprocess.run([
+                str(BASE / "yt-dlp.exe"), "--flat-playlist", "--dump-single-json", "--encoding", "utf-8", "--", job["url"],
+            ], capture_output=True, encoding="utf-8", errors="replace", timeout=90, check=True)
+            data = json.loads(result.stdout)
+            entries = [
+                {"id": item["id"], "title": str(item.get("title") or item["id"])[:250]}
+                for item in (data.get("entries") or []) if item and valid_video_id(item.get("id"))
+            ]
+            if not entries:
+                raise ValueError("No videos found in the playlist")
+            respond({"status": "ok", "entries": entries, "playlistTitle": data.get("title")})
+            return
+        if job.get("playlist"):
+            ids = job["selectedIds"]
+            if not isinstance(ids, list) or not ids or not all(map(valid_video_id, ids)):
+                raise ValueError("Select at least one valid playlist video")
+            job["titles"] = message.get("titles") or {}
+            folder = playlist_folder(OUTPUT, job["title"], job["playlist"])
+        else:
+            folder = OUTPUT / job["title"] if job["tracks"] else OUTPUT
+        job["folder"] = str(folder)
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", delete=False) as file:
+            json.dump(job, file)
+        try:
+            subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--worker", file.name],
+                             cwd=BASE, creationflags=subprocess.CREATE_NEW_CONSOLE)
+        except OSError:
+            Path(file.name).unlink()
+            raise
+        respond({"status": "ok", "count": len(job.get("tracks") or job.get("selectedIds") or [None]), "folder": str(folder)})
+    except Exception as error:
+        respond({"status": "error", "error": str(error)})
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--worker":
+        job_file = Path(sys.argv[2])
+        try:
+            job = json.loads(job_file.read_text(encoding="utf-8"))
+        finally:
+            job_file.unlink()
+        try:
+            extract(job)
+        except Exception as error:
+            print(f"Extraction failed: {error}. Temporary files cleaned; existing downloads preserved.", file=sys.stderr)
+            input("Press Enter to close...")
+            sys.exit(1)
+        input("Press Enter to close...")
+    else:
+        serve()
+

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>영상 다운로더 v1.5.2</title>
+  <link rel="stylesheet" href="../Music/popup.css">
+  <link rel="stylesheet" href="../panel.css">
+</head>
+<body>
+  <div class="popup-card">
+    <header class="header">
+      <img class="feature-icon" src="../icons/feature-video.svg" alt="">
+      <div class="header-title"><h1>영상 다운로더</h1><small class="version-badge">v1.5.2</small></div>
+    </header>
+    <div id="previewCard" class="video-section">
+      <img id="videoThumb" class="thumb" alt="">
+      <div class="video-info">
+        <div id="videoTitle" class="title">동영상 정보를 불러오는 중…</div>
+        <div class="url-box"><span class="url-icon" aria-hidden="true">🔗</span><span id="videoChannel" class="url-text">URL 확인 중…</span></div>
+      </div>
+    </div>
+    <div class="quality-section">
+      <select id="quality" aria-label="영상 화질">
+        <option value="best">🎬 VIDEO - 최고 화질</option>
+        <option value="1080">🎬 VIDEO - 최대 1080p</option>
+        <option value="720">🎬 VIDEO - 최대 720p</option>
+      </select>
+    </div>
+    <div class="button-group">
+      <button id="singleBtn" class="btn primary">현재 영상 다운로드</button>
+      <button id="playlistBtn" class="btn secondary">플레이리스트 영상 선택</button>
+    </div>
+    <div id="playlist-slot" hidden></div>
+    <p id="status" role="status"></p>
+    <div class="footer">저장 · Downloads/Youtube Download/Video</div>
+  </div>
+  <script src="Popup.js"></script>
+  <script src="../selection.js"></script>
+</body>
+</html>
+
+
