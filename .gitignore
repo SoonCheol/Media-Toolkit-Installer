@@ -1,0 +1,33 @@
+# Distributed runtime and generated host registration files
+/app/runtime/python/*
+!/app/runtime/python/LICENSE.txt
+/app/runtime/bin/
+/app/hosts/*/*.exe
+/app/hosts/*/launch.cmd
+/app/hosts/*/native-host.json
+
+# Build and release outputs
+/build/
+/dist/
+/out/
+/release/
+*.zip
+*.7z
+*.msi
+*.crx
+*.exe
+
+# Caches, logs, and local settings
+__pycache__/
+*.py[cod]
+*.log
+*.tmp
+*.temp
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.pfx
+*.key
+*.token
