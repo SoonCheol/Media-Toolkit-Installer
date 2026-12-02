@@ -1,5 +1,5 @@
 param(
-    [Parameter(Position=0)][ValidateSet('All','Chrome','Whale','Edge')][string]$Browser = 'All',
+    [Parameter(Position=0)][ValidateSet('All','Chrome','Whale','Edge')][Alias('Browser')][string]$TargetBrowser = 'All',
     [switch]$ValidateOnly,
     [switch]$NoBrowserLaunch,
     [switch]$NoDependencyInstall
@@ -285,7 +285,7 @@ try {
     Refresh-ToolPath
     $allowDependencyInstall = !$ValidateOnly -and !$NoDependencyInstall
     $roots = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $local) | Where-Object { $_ } | Select-Object -Unique
-    $detected = @(Get-BrowserTargets $local $roots $Browser)
+    $detected = @(Get-BrowserTargets $local $roots $TargetBrowser)
     if (!$detected.Count) {
         Write-Host 'No selected supported browser installed; nothing to do.'
         exit 0
