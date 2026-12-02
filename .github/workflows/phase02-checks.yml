@@ -1,4 +1,4 @@
-name: Phase 02 installer candidate checks
+name: Media Toolkit Windows candidate checks
 
 on:
   push:
@@ -15,7 +15,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     env:
-      CANDIDATE: 0248ba09df36f4e42764d3f913de87d75d36e0ce
+      CANDIDATE: 7eaaa64e76ae291d59806cb11a75903ee22f98fb
     steps:
       - name: Download exact source archive (no checkout)
         shell: powershell
@@ -91,3 +91,11 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $env:PATH = (Split-Path -Parent $env:MT_PYTHON) + ';' + $env:PATH
           & (Join-Path $env:MT_ROOT 'tests/Test-InstallerSmoke.ps1')
+      - name: Real FFmpeg split and codec tests plus offline yt-dlp format selection
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location -LiteralPath $env:MT_ROOT
+          $env:MT_FFMPEG_BIN = Join-Path $env:LOCALAPPDATA 'MediaToolkit\runtime\bin'
+          & $env:MT_PYTHON -m unittest discover -s tests -v
+          if ($LASTEXITCODE -ne 0) { throw 'Media regression test failed' }
