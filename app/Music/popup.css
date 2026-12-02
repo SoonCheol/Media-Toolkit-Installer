@@ -1,10 +1,10 @@
 * { box-sizing: border-box; margin: 0; padding: 0; font-family: monospace; }
-html { overflow: hidden; }
+html { overflow-y: auto; overflow-x: hidden; }
 body {
 	background: white; 
 	width: 500px; 
-	height: 600px;
-	overflow: hidden; 
+	height: auto;
+	overflow: visible;
 	margin: 0; 
 	}
 .popup-card { background: white; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 24px rgba(0,0,0,0.1); }
@@ -70,6 +70,7 @@ input:checked + .slider { background: #7C4DFF; }
 input:checked + .slider:before { transform: translateX(18px); }
 .auto-source { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
 .small-btn { font-size: 11px; padding: 3px 6px; border-radius: 6px; border: 1px solid #ddd; background: white; cursor: pointer; }
+.small-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .source-label { font-size: 11px; color: #666; }
 textarea { 
 white-space: pre; 
