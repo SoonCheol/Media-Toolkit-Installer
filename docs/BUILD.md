@@ -1,6 +1,6 @@
 # 배포 패키지 재구성
 
-이 문서는 Git에서 제외한 타사 바이너리를 다시 배치하여 기존 `Install.ps1`이 실행 가능한 ZIP을 만드는 절차다. Windows x64와 Naver Whale을 대상으로 한다. 소스 자체에는 별도 빌드·번들 단계가 없다.
+이 문서는 Git에서 제외한 타사 바이너리를 다시 배치하여 기존 `Install.ps1`이 실행 가능한 ZIP을 만드는 절차다. Windows x64와 Google Chrome/Naver Whale을 대상으로 한다. 완전한 번들 배포물 대신 시스템에 설치한 도구를 사용하는 절차는 [README](../README.md)를 참고한다. 소스 자체에는 별도 빌드·번들 단계가 없다.
 
 ## 필요한 도구와 버전
 
@@ -43,7 +43,7 @@ if (Test-Path -LiteralPath $archive) { throw "Archive already exists: $archive" 
 Compress-Archive -Path 'Install-Media-Toolkit.cmd','Install.ps1','설치-안내.md','app' -DestinationPath $archive
 ```
 
-압축 해제 후 기존 `설치-안내.md`를 따른다. 실제 설치를 실행하면 `%LOCALAPPDATA%\MediaToolkit`과 현재 사용자 Whale Native Messaging 레지스트리가 바뀐다. ZIP에는 각 타사 배포물의 라이선스·고지 파일을 함께 보존한다.
+압축 해제 후 기존 `설치-안내.md`를 따른다. 실제 설치를 실행하면 `%LOCALAPPDATA%\MediaToolkit`과 설치된 Chrome/Whale의 현재 사용자 Native Messaging 레지스트리가 바뀐다. ZIP에는 각 타사 배포물의 라이선스·고지 파일을 함께 보존한다.
 
 ## 현재 로컬 바이너리 확인값
 
