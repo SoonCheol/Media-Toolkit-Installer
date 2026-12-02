@@ -13,9 +13,9 @@ permissions:
 jobs:
   candidate:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     env:
-      CANDIDATE: d0370fd924f39fc160c05692563cad775af1f187
+      CANDIDATE: 0248ba09df36f4e42764d3f913de87d75d36e0ce
     steps:
       - name: Download exact source archive (no checkout)
         shell: powershell
@@ -50,3 +50,44 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $env:PATH = (Split-Path -Parent $env:MT_PYTHON) + ';' + $env:PATH
           & (Join-Path $env:MT_ROOT 'tests/Test-Installer.ps1')
+      - name: Prepare official Windows runtime binaries
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Download-Asset($ReleaseUrl, $Name, $Output) {
+            $release = Invoke-RestMethod -Uri $ReleaseUrl -Headers @{'User-Agent'='MediaToolkit-CI'}
+            $asset = @($release.assets | Where-Object { $_.name -eq $Name })
+            if ($asset.Count -ne 1) { throw "Cannot resolve release asset: $Name" }
+            Write-Host "$($release.tag_name): $Name"
+            & curl.exe --fail --location --silent --show-error --retry 2 $asset[0].browser_download_url --output $Output
+            if ($LASTEXITCODE -ne 0) { throw "Asset download failed: $Name" }
+            if ($asset[0].digest -match '^sha256:([a-fA-F0-9]{64})$') {
+              if ((Get-FileHash -LiteralPath $Output -Algorithm SHA256).Hash -ne $Matches[1]) { throw "Asset digest mismatch: $Name" }
+            }
+            Get-FileHash -LiteralPath $Output -Algorithm SHA256 | Format-List
+          }
+          $legacy = Join-Path $env:MT_ROOT 'app\hosts\music'
+          $ff = Join-Path $env:RUNNER_TEMP 'mt-ffmpeg.zip'
+          Download-Asset 'https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/tags/latest' 'ffmpeg-master-latest-win64-gpl-shared.zip' $ff
+          $ffOut = Join-Path $env:RUNNER_TEMP 'mt-ffmpeg'
+          Expand-Archive -LiteralPath $ff -DestinationPath $ffOut
+          $exe = Get-ChildItem -LiteralPath $ffOut -Recurse -File -Filter 'ffmpeg.exe' | Select-Object -First 1
+          if (!$exe) { throw 'FFmpeg archive missing executable' }
+          foreach ($name in 'ffmpeg.exe','ffprobe.exe') {
+            Copy-Item -LiteralPath (Join-Path $exe.DirectoryName $name) -Destination $legacy
+          }
+          $dlls = @(Get-ChildItem -LiteralPath $exe.DirectoryName -File -Filter '*.dll')
+          if (!$dlls.Count) { throw 'Expected a shared FFmpeg build' }
+          foreach ($dll in $dlls) { Copy-Item -LiteralPath $dll.FullName -Destination $legacy }
+          Download-Asset 'https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest' 'yt-dlp.exe' (Join-Path $legacy 'yt-dlp.exe')
+          $deno = Join-Path $env:RUNNER_TEMP 'mt-deno.zip'
+          Download-Asset 'https://api.github.com/repos/denoland/deno/releases/latest' 'deno-x86_64-pc-windows-msvc.zip' $deno
+          $denoOut = Join-Path $env:RUNNER_TEMP 'mt-deno'
+          Expand-Archive -LiteralPath $deno -DestinationPath $denoOut
+          Copy-Item -LiteralPath (Join-Path $denoOut 'deno.exe') -Destination $legacy
+      - name: Real staging, fresh install, host framing and update smoke tests
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PATH = (Split-Path -Parent $env:MT_PYTHON) + ';' + $env:PATH
+          & (Join-Path $env:MT_ROOT 'tests/Test-InstallerSmoke.ps1')
