@@ -15,7 +15,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     env:
-      CANDIDATE: fb5fc4dc408cf1aa1bc3d5c9a93b4b9c0be80b91
+      CANDIDATE: b6aca826e6ea34ab0eece21c6986d3639c109128
     steps:
       - name: Download exact source archive (no checkout)
         shell: powershell
@@ -136,3 +136,31 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Extension test syntax failed' }
           & $env:MT_PYTHON tests/check_extension_runtime.py
           if ($LASTEXITCODE -ne 0) { throw 'Actual extension native messaging failed' }
+      - name: Build and validate source-only Beta installer
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location -LiteralPath $env:MT_ROOT
+          $out = Join-Path $env:RUNNER_TEMP 'mt-beta-package'
+          $archive = Join-Path $env:RUNNER_TEMP 'media-toolkit-candidate.zip'
+          & $env:MT_PYTHON tests/build_source_package.py $archive $out $env:CANDIDATE
+          if ($LASTEXITCODE -ne 0) { throw 'Package build failed' }
+          $zip = Join-Path $out 'Media-Toolkit-1.0.3-Beta-source.zip'
+          $expanded = Join-Path $env:RUNNER_TEMP 'mt-beta-expanded'
+          Expand-Archive -LiteralPath $zip -DestinationPath $expanded
+          $manifest = Join-Path $env:LOCALAPPDATA 'MediaToolkit\manifest.json'
+          $before = (Get-FileHash -LiteralPath $manifest).Hash
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $expanded 'Install.ps1') -ValidateOnly
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged installer staging check failed' }
+          if ((Get-FileHash -LiteralPath $manifest).Hash -ne $before) { throw 'Packaged staging modified installed manifest' }
+          Write-Host 'PASS: extracted Beta package validates without changing existing installation'
+          "MT_PACKAGE=$out" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Upload verified Beta source installer and checksum
+        uses: actions/upload-artifact@v7
+        with:
+          name: Media-Toolkit-1.0.3-Beta
+          path: |
+            ${{ env.MT_PACKAGE }}\Media-Toolkit-1.0.3-Beta-source.zip
+            ${{ env.MT_PACKAGE }}\SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
