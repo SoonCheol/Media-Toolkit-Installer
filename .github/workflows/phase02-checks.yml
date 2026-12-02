@@ -15,7 +15,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     env:
-      CANDIDATE: 7eaaa64e76ae291d59806cb11a75903ee22f98fb
+      CANDIDATE: 16b515864773c5981c122952c244d8cba8da1810
     steps:
       - name: Download exact source archive (no checkout)
         shell: powershell
@@ -99,3 +99,14 @@ jobs:
           $env:MT_FFMPEG_BIN = Join-Path $env:LOCALAPPDATA 'MediaToolkit\runtime\bin'
           & $env:MT_PYTHON -m unittest discover -s tests -v
           if ($LASTEXITCODE -ne 0) { throw 'Media regression test failed' }
+      - name: Browser URL and timeline helper tests
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location -LiteralPath $env:MT_ROOT
+          & node tests/test_browser_helpers.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Browser helper test failed' }
+          Get-ChildItem app -Recurse -File -Filter '*.js' | ForEach-Object {
+              & node --check $_.FullName
+              if ($LASTEXITCODE -ne 0) { throw "JavaScript syntax failed: $_" }
+          }
