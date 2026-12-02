@@ -15,7 +15,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     env:
-      CANDIDATE: 16b515864773c5981c122952c244d8cba8da1810
+      CANDIDATE: e0ac46b1221a78ffd60dbb5c58831bf865410f47
     steps:
       - name: Download exact source archive (no checkout)
         shell: powershell
@@ -110,3 +110,10 @@ jobs:
               & node --check $_.FullName
               if ($LASTEXITCODE -ne 0) { throw "JavaScript syntax failed: $_" }
           }
+      - name: Headless Chrome popup layout and controls
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location -LiteralPath $env:MT_ROOT
+          & $env:MT_PYTHON tests/check_popup_browser.py
+          if ($LASTEXITCODE -ne 0) { throw 'Chrome popup test failed' }
