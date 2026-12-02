@@ -15,7 +15,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     env:
-      CANDIDATE: 57ae1b94fd4fc8a8ac7e63e358f41e23d529a114
+      CANDIDATE: 4808deafe3b9937bc0612dae1ffc060940d8e7c2
     steps:
       - name: Download exact source archive (no checkout)
         shell: powershell
