@@ -1,4 +1,6 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -96,8 +98,8 @@ def extract_audio(job, url, folder, prefix=""):
         copy_audio = extension == "m4a" and not job.get("tracks") and stream_codec(source, probe, "a:0") == "aac"
         has_cover = art and cover.is_file()
         copy_cover = has_cover and stream_codec(cover, probe, "v:0") == "mjpeg"
-        outputs = []
-        for index, (start, name) in enumerate(tracks):
+        def encode_track(item):
+            index, (start, name) = item
             number = f"{index + 1:02}. " if job.get("tracks") else prefix
             output = work / f"{number}{name}.{extension}"
             label = f"[2] Encoding {index + 1}/{len(tracks)}: {name}"
@@ -128,7 +130,15 @@ def extract_audio(job, url, folder, prefix=""):
                 stage(label + " (copy fallback)", command(False, False))
                 if not output.is_file() or not output.stat().st_size:
                     raise RuntimeError(f"Empty output: {output.name}")
-            outputs.append(output)
+            return output
+        workers = min(len(tracks), 4, max(1, (os.cpu_count() or 1) // 2))
+        if workers == 1:
+            outputs = [encode_track(item) for item in enumerate(tracks)]
+        else:
+            # All workers finish in the private directory before any output is published.
+            # map preserves track order, including when encoders finish out of order.
+            with ThreadPoolExecutor(max_workers=workers) as executor:
+                outputs = list(executor.map(encode_track, enumerate(tracks)))
         print("[3] Saving verified outputs and cleaning temporary files", flush=True)
         for output in outputs:
             publish(output, folder)
