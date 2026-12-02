@@ -65,36 +65,49 @@ function closeConfirmModal(result){
 }
 
 async function loadVideoInfo() {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const extract = document.getElementById('extractCurrent');
   const playlistButton = document.getElementById('extractPlaylist');
-  const url = tab?.url ? new URL(tab.url) : null;
-  const playlistId = url?.hostname === 'www.youtube.com' && url.searchParams.get('list');
-  if (playlistId) {
-    playlistButton.dataset.url = 'https://www.youtube.com/playlist?list=' + encodeURIComponent(playlistId);
+  const fetchButton = document.getElementById('fetchDescBtn');
+  currentInfo = null;
+  extract.disabled = true;
+  playlistButton.disabled = true;
+  fetchButton.disabled = true;
+  delete playlistButton.dataset.url;
+  let tab;
+  try { [tab] = await chrome.tabs.query({ active: true, currentWindow: true }); } catch {}
+  const media = parseMediaUrl(tab?.url);
+  renderTracks(parseTimeline(document.getElementById('timelineInput').value));
+  if (media?.playlistId) {
+    playlistButton.dataset.url = media.playlistUrl;
     playlistButton.disabled = false;
   }
-  if (url?.hostname !== 'www.youtube.com' || url.pathname !== '/watch') {
-    document.getElementById('videoTitle').textContent = '유튜브 영상 페이지에서 실행하세요';
+  if (!media?.videoId) {
+    document.getElementById('videoTitle').textContent = media?.playlistId ? (tab.title || '플레이리스트') : '유튜브 영상 페이지에서 실행하세요';
+    document.getElementById('videoUrl').textContent = media?.playlistUrl || '';
     return;
   }
-  try {
-    const info = await chrome.tabs.sendMessage(tab.id, { type: 'GET_VIDEO_INFO' });
-    currentInfo = info;
-    if(currentInfo) currentInfo.safeTitle = currentInfo.safeTitle.replace(/[\\/:*?"<>|]/g, '_');
-    if (info.thumbnail) document.getElementById('thumbnail').src = info.thumbnail;
-    document.getElementById('videoTitle').textContent = info.title;
-    document.getElementById('videoUrl').textContent = info.videoId ? 'youtube.com/watch?v=' + info.videoId : info.url;
-    const textarea = document.getElementById('timelineInput');
-    if (!userHasCleared) {
-      if (!textarea.value) {
-        textarea.value = '';
-        parsedTracks = [];
-        renderTracks(parsedTracks);
+  const title = (tab.title || 'YouTube_Music').replace(/\s*-\s*YouTube(?: Music)?$/, '');
+  const original = new URL(tab.url);
+  const hasDescription = original.protocol === 'https:' && original.hostname === 'www.youtube.com' && original.pathname === '/watch';
+  currentInfo = {
+    url: media.videoUrl, videoId: media.videoId, title,
+    safeTitle: title.replace(/[\\/:*?"<>|]/g, '_'),
+    thumbnail: 'https://i.ytimg.com/vi/' + media.videoId + '/hqdefault.jpg'
+  };
+  if (hasDescription) {
+    try {
+      const info = await chrome.tabs.sendMessage(tab.id, { type: 'GET_VIDEO_INFO' });
+      if (info?.videoId === media.videoId) {
+        currentInfo.title = info.title || title;
+        currentInfo.safeTitle = (info.safeTitle || currentInfo.safeTitle).replace(/[\\/:*?"<>|]/g, '_');
+        fetchButton.disabled = false;
       }
-    }
-  } catch(e) {
-    console.error(e);
+    } catch (e) { console.error(e); }
   }
+  document.getElementById('thumbnail').src = currentInfo.thumbnail;
+  document.getElementById('videoTitle').textContent = currentInfo.title;
+  document.getElementById('videoUrl').textContent = 'youtube.com/watch?v=' + media.videoId;
+  extract.disabled = false;
 }
 
 document.getElementById('timelineInput').addEventListener('input', function(e) {
@@ -160,18 +173,7 @@ document.getElementById('extractCurrent').addEventListener('click', async functi
   const btn = document.getElementById('extractCurrent');
   const textArea = document.getElementById('timelineInput');
   
-  if (!currentInfo) {
-    try { const data = await chrome.storage.local.get('lastVideoInfo'); if (data.lastVideoInfo) currentInfo = data.lastVideoInfo; } catch(e){}
-  }
-  if (!currentInfo) {
-    try {
-      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      const fallbackTitle = tab ? (tab.title || 'YouTube_Music') : 'YouTube_Music';
-      currentInfo = { title: fallbackTitle, safeTitle: fallbackTitle.replace(/[\\/:*?"<>|]/g, '_'), videoId: (tab && tab.url && tab.url.match(/v=([^&]+)/) || [])[1] || '', url: tab ? tab.url : '', thumbnail: '' };
-    } catch(e){
-      currentInfo = { title: 'YouTube_Music', safeTitle: 'YouTube_Music', videoId: '', url: '', thumbnail: '' };
-    }
-  }
+  if (!currentInfo) return;
 
   const split = document.getElementById('splitToggle').checked;
   const parsed = split ? parseTimeline(textArea.value) : [];

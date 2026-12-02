@@ -63,3 +63,40 @@ def validate_tracks(value):
     ):
         raise ValueError("Invalid track list")
     return value
+
+YOUTUBE_HOSTS = {"www.youtube.com", "youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
+
+
+def parse_media_url(value):
+    from urllib.parse import parse_qs
+    if not isinstance(value, str):
+        raise ValueError("Expected a YouTube URL")
+    value = value.strip()
+    if re.search(r"[\x00-\x20\\]", value):
+        raise ValueError("Expected a YouTube URL")
+    parsed = youtube_url(value, YOUTUBE_HOSTS, ("https", "http"))
+    if not re.fullmatch(r"[A-Za-z0-9.-]+(?::[0-9]+)?", parsed.netloc):
+        raise ValueError("Expected a YouTube URL")
+    query = parse_qs(parsed.query, keep_blank_values=True)
+    path = parsed.path
+    if parsed.hostname == "youtu.be":
+        match = re.fullmatch(r"/([A-Za-z0-9_-]{11})/?", path)
+        video_id = match.group(1) if match else ""
+    elif path == "/watch":
+        video_id = query.get("v", [""])[0]
+    else:
+        match = re.fullmatch(r"/(?:shorts|live|embed)/([A-Za-z0-9_-]{11})/?", path)
+        video_id = match.group(1) if match else ""
+    if not valid_video_id(video_id):
+        video_id = ""
+    playlist_id = query.get("list", [""])[0]
+    if not (video_id or (parsed.hostname != "youtu.be" and path in ("/watch", "/playlist"))) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", playlist_id):
+        playlist_id = ""
+    if not video_id and not playlist_id:
+        raise ValueError("Expected a YouTube video or playlist URL")
+    return {
+        "videoId": video_id,
+        "playlistId": playlist_id,
+        "videoUrl": f"https://www.youtube.com/watch?v={video_id}" if video_id else "",
+        "playlistUrl": f"https://www.youtube.com/playlist?list={playlist_id}" if playlist_id else "",
+    }

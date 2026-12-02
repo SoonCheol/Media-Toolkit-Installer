@@ -12,7 +12,8 @@ async function sendDownloadRequest(type) {
       statusDiv.innerText = 'Cannot get tab info'; 
       return; 
     }
-    if (!tab.url.includes('youtube.com/') && !tab.url.includes('youtu.be/')) { 
+    const media = parseMediaUrl(tab.url);
+    if (!media?.videoId) {
       statusDiv.innerText = 'Works only on YouTube'; 
       return; 
     }
@@ -20,7 +21,7 @@ async function sendDownloadRequest(type) {
     statusDiv.innerText = 'Sending to native host...\n' + tab.url;
     
     // 네이티브 메시징으로 다운로드 요청 전송[cite: 2]
-    chrome.runtime.sendNativeMessage(HOST_NAME, { url: tab.url, type: type, quality: quality }, (response) => {
+    chrome.runtime.sendNativeMessage(HOST_NAME, { url: media.videoUrl, type: type, quality: quality }, (response) => {
       if (chrome.runtime.lastError) {
         statusDiv.innerText = 'Error: ' + chrome.runtime.lastError.message + '\nRun install.bat again\nHost: ' + HOST_NAME;
         console.error(chrome.runtime.lastError);
@@ -44,16 +45,10 @@ document.addEventListener('DOMContentLoaded', () => {
       const url = tab.url || "";
       const title = tab.title || "제목 없음";
 
-      let videoId = "";
-      if (url.includes("youtube.com/watch")) {
-        try {
-          videoId = new URL(url).searchParams.get("v");
-        } catch (e) {}
-      } else if (url.includes("youtu.be/")) {
-        videoId = url.split("youtu.be/")[1]?.split("?")[0];
-      } else if (url.includes("youtube.com/shorts/")) {
-        videoId = url.split("shorts/")[1]?.split("?")[0];
-      }
+      const media = parseMediaUrl(url);
+      const videoId = media?.videoId;
+      document.getElementById('singleBtn').disabled = !videoId;
+      document.getElementById('playlistBtn').disabled = !media?.playlistId;
 
       if (videoId && videoId.length === 11) {
         document.getElementById('videoThumb').src = `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`;
@@ -96,17 +91,17 @@ async function downloadPlaylist() {
   status.className = 'show';
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const url = new URL(tab.url);
-    if (!['www.youtube.com', 'youtube.com', 'm.youtube.com', 'youtu.be'].includes(url.hostname) || !url.searchParams.has('list')) {
+    const media = parseMediaUrl(tab?.url);
+    if (!media?.playlistId) {
       throw new Error('유튜브 플레이리스트 페이지나 목록에서 재생 중인 영상에서 실행하세요.');
     }
     const quality = document.getElementById('quality').value;
     status.textContent = '플레이리스트 목록 불러오는 중…';
-    const playlist = await requestVideoHost({ url: url.href, type: 'list' });
+    const playlist = await requestVideoHost({ url: media.playlistUrl, type: 'list' });
     status.textContent = '';
     const selectedIds = await choosePlaylistEntries(playlist.entries);
     if (!selectedIds.length) return;
-    const result = await requestVideoHost({ url: url.href, type: 'selected', selectedIds, quality, playlistTitle: playlist.playlistTitle });
+    const result = await requestVideoHost({ url: media.playlistUrl, type: 'selected', selectedIds, quality, playlistTitle: playlist.playlistTitle });
     status.textContent = '선택한 영상 ' + selectedIds.length + '개 처리 요청됨. 진행 상황은 명령창에서 확인하세요. ' + result.path;
   } catch (error) {
     status.textContent = error.message;

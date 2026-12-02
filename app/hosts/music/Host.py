@@ -4,14 +4,13 @@ import re
 import subprocess
 import sys
 import tempfile
-from urllib.parse import parse_qs
 
 BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE.parent))
 from paths import download_root, playlist_folder, publish, safe_name
 from runtime_paths import media_bin
 from media_info import audio_duration, validate_boundaries
-from native import read_message, write_message, youtube_url, valid_video_id, validate_titles, validate_tracks
+from native import read_message, write_message, parse_media_url, valid_video_id, validate_titles, validate_tracks
 
 BIN = media_bin(BASE)
 
@@ -34,8 +33,8 @@ def seconds(value):
 
 
 def prepare(message):
-    parsed = youtube_url(message.get("url"), {"www.youtube.com", "youtube.com", "music.youtube.com", "youtu.be"})
-    url = parsed.geturl()
+    parsed = parse_media_url(message.get("url"))
+    url = parsed["videoUrl"]
     quality = message.get("quality", "mp3-320")
     if not isinstance(quality, str) or quality not in FORMATS:
         raise ValueError("Invalid audio format")
@@ -47,12 +46,14 @@ def prepare(message):
             raise ValueError(f"Invalid {field}")
     job = {"url": url, "quality": quality, "cover": message.get("cover") is True}
     if message.get("playlist"):
-        playlist_id = parse_qs(parsed.query).get("list", [""])[0]
-        if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", playlist_id):
+        playlist_id = parsed["playlistId"]
+        if not playlist_id:
             raise ValueError("Invalid YouTube playlist ID")
-        job.update(url=f"https://www.youtube.com/playlist?list={playlist_id}", playlist=playlist_id,
+        job.update(url=parsed["playlistUrl"], playlist=playlist_id,
                    title=message.get("playlistTitle"), selectedIds=message.get("selectedIds"))
         return job
+    if not url:
+        raise ValueError("Expected a YouTube video URL")
     tracks = [(seconds(time), safe_name(name)) for time, name in validate_tracks(message.get("tracks", []))]
     split = message.get("split", bool(tracks))
     if split and (not tracks or any(a[0] >= b[0] for a, b in zip(tracks, tracks[1:]))):
