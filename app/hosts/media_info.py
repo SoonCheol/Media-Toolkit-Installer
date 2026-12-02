@@ -29,3 +29,15 @@ def validate_boundaries(tracks, duration):
         if type(start) is not int or start <= previous or start < 0 or start >= duration:
             raise ValueError(f"Invalid track boundary: {start}s (source duration {duration:.3f}s)")
         previous = start
+
+def stream_codec(source, ffprobe, selector):
+    """Return the detected codec, or an empty string if probing fails."""
+    try:
+        result = subprocess.run([
+            str(ffprobe), "-v", "error", "-select_streams", selector,
+            "-show_entries", "stream=codec_name", "-of", "json", str(source),
+        ], capture_output=True, encoding="utf-8", errors="replace", check=True, timeout=30)
+        streams = json.loads(result.stdout).get("streams") or []
+        return streams[0].get("codec_name", "") if streams else ""
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError, AttributeError):
+        return ""
