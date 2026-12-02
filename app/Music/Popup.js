@@ -215,7 +215,7 @@ document.getElementById('extractCurrent').addEventListener('click', async functi
 document.getElementById('modalCancel')?.addEventListener('click', function(){ closeConfirmModal(false); });
 document.getElementById('modalConfirm')?.addEventListener('click', function(){ closeConfirmModal(true); });
 document.getElementById('confirmModal')?.addEventListener('click', function(e){ if(e.target.id==='confirmModal') closeConfirmModal(false); });
-document.getElementById('closeBtn')?.addEventListener('click', function(){ window.close(); });
+document.getElementById('closeBtn')?.addEventListener('click', function(){ window.top.close(); });
 document.addEventListener('DOMContentLoaded', loadVideoInfo);
 
 

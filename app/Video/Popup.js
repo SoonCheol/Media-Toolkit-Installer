@@ -23,7 +23,7 @@ async function sendDownloadRequest(type) {
     // 네이티브 메시징으로 다운로드 요청 전송[cite: 2]
     chrome.runtime.sendNativeMessage(HOST_NAME, { url: media.videoUrl, type: type, quality: quality }, (response) => {
       if (chrome.runtime.lastError) {
-        statusDiv.innerText = 'Error: ' + chrome.runtime.lastError.message + '\nRun install.bat again\nHost: ' + HOST_NAME;
+        statusDiv.innerText = 'Error: ' + chrome.runtime.lastError.message + '\nRun Install-Media-Toolkit.cmd again\nHost: ' + HOST_NAME;
         console.error(chrome.runtime.lastError);
       } else if (response && response.status === 'success') {
         statusDiv.innerText = 'Started!\n' + (response.message || '') + '\nSave: ' + (response.path || '');
