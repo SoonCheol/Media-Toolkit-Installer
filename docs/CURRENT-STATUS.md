@@ -59,6 +59,17 @@
 - 사용하지 않는 scripting/downloads/offscreen/storage 권한과 호출처 없는 Music 서비스 워커 제거. activeTab/nativeMessaging/tabs와 기존 호스트 권한, 공개키·확장 ID 유지. 미참조 구형 아이콘 5개, playlist.css, 사용하지 않는 스타일/변수 제거.
 - Windows CI #46921613457 성공: 회귀 42개, URL 사례 23개, 실제 설치기·FFmpeg·yt-dlp 오프라인 회귀 및 Chrome 렌더링 통과. Chrome for Testing 158.0.8127.91에 실제 설치 확장을 로드하여 확장 ID, 축소 권한, 탭 정보 및 Music/Video 두 호스트에 잘못된 요청을 전송하고 실제 오류 응답을 확인했다. 실제 YouTube 다운로드, Whale, 툴바 팝업/사용자 PC 실기는 별도 확인한다.
 
+## 2026-12-03 07단계 시험용 설치 패키지
+
+- 사용자 PC 실기 시험용으로 manifest version 1.0.3, version_name 1.0.3 Beta를 적용했다. 확장 공개키·ID·호스트 이름·저장 경로 및 기능별 UI 버전 표기는 유지한다.
+- 소스 ZIP은 검증한 동일 커밋의 원본 아카이브에서 설치 스크립트, 확장 원본, 안내 문서만 선별한다. 타사 바이너리, 생성된 등록 파일 및 사용자 데이터는 포함하지 않는다. 기존 설치 또는 PATH 의존성을 사용한다.
+- 압축 파일 무결성 검사, SHA-256, 설치 준비 검증 및 자동 통합 시험을 통과한 경우에만 시험용 GitHub Actions 산출물을 제공한다. 정식 릴리스와 실기 완료 처리는 별도이다.
+- 사용자 PC Chrome/Whale 실제 확장 및 YouTube 다운로드, Windows 기본 재생 앱 VP9/AV1 호환성, 실제 서비스 네트워크 성능은 [실기 검증 목록](TEST-CHECKLIST.md)에 따라 확인한다.
+
+- Windows CI [#46922089354](https://github.com/SoonCheol/Media-Toolkit-Installer/actions/runs/46922089354) 성공: 회귀 42개 전부, 실제 설치기·레지스트리, FFmpeg·yt-dlp 오프라인 시험, URL 23개, Chrome UI 렌더링 및 Chrome for Testing 실제 확장 ID/두 호스트 오류 응답 통과.
+- 시험용 설치 패키지 [Media-Toolkit-1.0.3-Beta](https://github.com/SoonCheol/Media-Toolkit-Installer/actions/runs/46922089354/artifacts/15628556492) 생성 및 업로드 확인. 41개 파일, 원본 후보 커밋 `b6aca826e6ea34ab0eece21c6986d3639c109128`, 내부 소스 ZIP SHA-256 `4da80103533ce4b7eea125637dc0220871f1110b7842c328e588bb92d3407f73`. 압축 해제 후 ValidateOnly 실행 통과, 기존 설치 manifest 해시 보존. GitHub Actions 산출물 보존 30일. 정식 릴리스/사용자 PC 실기는 미완료.
+- 원본 커밋 `621cb0e`과 비교하여 설치 CMD, 확장 ID 파일 및 공개키, 다운로드 경로 모듈, shell HTML/CSS, Link 스크립트가 동일함을 확인했다.
+
 ## 확정 개발 로드맵
 
 | 단계 | 작업 | 상태 |
@@ -69,7 +80,7 @@
 | 04 | UI 오류 및 규격 통일 | 구현·Chrome headless 검증 통과, 실제 확장 팝업 미검증 |
 | 05 | 다운로드·인코딩 성능 최적화 | 스트림 복사·병렬 인코딩 Windows 검증 통과, 네트워크 최적화 보류 |
 | 06 | 미사용 코드·파일·권한 정리 | 구현·실제 Chrome 확장/호스트 자동 검증 통과 |
-| 07 | 통합 테스트 및 배포 | 대기 |
+| 07 | 통합 테스트 및 배포 | 자동 통합 검증·1.0.3 Beta 패키지 완료, 사용자 PC 실기 및 정식 배포 대기 |
 
 개발 합의: 기존 저장소와 main, 확장 ID 및 호스트 이름, 정상 기능과 UI, 기존 다운로드 파일 보존. 단계별 검증과 커밋, 공통화·표준화 우선, 실기 미검증 사항은 완료로 처리하지 않는다. Gemini는 독립 코드 검토만 수행한다. 최고 화질은 해상도 우선 및 VP9·AV1 MP4 호환성을 검증한다. M4A 스트림 복사는 FFprobe로 실제 코덱 확인 후 적용하고 타임스탬프 분할 정확도를 보존한다. 성능은 실제 측정 결과로 판단한다. 설치 CMD의 pause는 의도된 사용자 확인 절차로 유지한다.
 
@@ -89,7 +100,7 @@
 
 ## 확인한 배포 구조
 
-- 확장 manifest 버전: `1.0.2`. `manifest.json`의 공개키와 `extension-id.txt`는 보존한다.
+- 확장 manifest 버전: `1.0.3` (`1.0.3 Beta`). `manifest.json`의 공개키와 `extension-id.txt`는 보존한다.
 - 최초 등록 당시 설치: CMD에서 PowerShell을 호출하며 `%LOCALAPPDATA%\MediaToolkit`에 `app/`을 `robocopy /E`로 복사한다. 번들 Python 검사, 두 Native Messaging 호스트의 launcher·manifest 생성, 현재 사용자 레지스트리 등록, Whale 압축해제 확장 로드 요청 순서다.
 - 업데이트: 수동 설치 실행 시 새 스테이징 검증 및 이전 설치 백업/예외 복구를 사용한다. 자동 업데이트 서비스 및 강제 종료 후 자동 복구는 없다.
 - Music/Video 호스트는 공용 runtime/bin을 우선 사용하고 기존 배치 경로는 호환용으로 유지한다. Deno는 번들 실행 경로에 놓이고 생성되는 launcher의 `PATH`에 추가된다.

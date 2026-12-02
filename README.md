@@ -1,6 +1,8 @@
 # Media Toolkit Installer
 
-Naver Whale용으로 제작된 Media Toolkit 확장 프로그램의 설치 저장소입니다. 현재 설치기는 Google Chrome과 Naver Whale을 지원합니다. Music, Video, Link 화면과 Music/Video Native Messaging 호스트를 포함합니다. 이 저장소는 설치 및 업데이트 방식을 분석하고 다른 확장 프로그램에서 참고할 수 있도록 보존합니다.
+**1.0.3 Beta** — 사용자 PC 실기 시험용 후보. 정식 배포 완료를 의미하지 않습니다. 소스 설치 ZIP은 Python·yt-dlp·FFmpeg·Deno를 포함하지 않으며 기존 설치 또는 시스템 도구를 활용합니다. [실기 검증 목록](docs/TEST-CHECKLIST.md)을 참고하세요.
+
+Naver Whale용으로 제작된 Media Toolkit 확장 프로그램의 설치 저장소입니다. 현재 설치기는 Google Chrome과 Naver Whale을 지원합니다. Music, Video, Link 화면과 Music/Video Native Messaging 호스트를 포함합니다. 이 저장소는 기존 확장 ID와 정상 기능을 보존하면서 단계별 개발과 검증을 수행합니다.
 
 ## 구성
 
