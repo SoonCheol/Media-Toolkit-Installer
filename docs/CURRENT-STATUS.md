@@ -1,6 +1,13 @@
 # 현재 상태
 
-확인일: 2026-11-25 (Asia/Seoul)
+최초 등록 확인일: 2026-11-25 (Asia/Seoul)
+
+## 2026-12-02 설치기 변경
+
+- Chrome 및 Whale 설치 감지와 각 브라우저의 현재 사용자 Native Messaging 등록을 추가했다. 기존 확장 ID 및 Music/Video 호스트 이름은 유지한다.
+- 번들 실행 파일을 우선 사용하고, 번들이 없는 GitHub 소스 ZIP에서는 설치된 Python 3.14(Python Launcher), yt-dlp, FFmpeg/FFprobe, Deno를 활용하도록 변경했다.
+- Chrome은 수동 압축해제 확장 로드를 안내하고 Whale은 기존 자동 로드 요청을 유지한다.
+- 사용자 제공 로그에서 별도 수동 Chrome 등록 후 Music 다운로드, Deno 처리, MP3 인코딩 및 커버 삽입이 완료된 것을 확인했다. 변경된 통합 설치기의 Windows 실기 설치 및 Video 다운로드 검증은 별도로 필요하다.
 
 ## 등록 대상
 
@@ -12,7 +19,7 @@
 ## 확인한 배포 구조
 
 - 확장 manifest 버전: `1.0.2`. `manifest.json`의 공개키와 `extension-id.txt`는 보존한다.
-- 설치: CMD에서 PowerShell을 호출하며 `%LOCALAPPDATA%\MediaToolkit`에 `app/`을 `robocopy /E`로 복사한다. 번들 Python 검사, 두 Native Messaging 호스트의 launcher·manifest 생성, 현재 사용자 레지스트리 등록, Whale 압축해제 확장 로드 요청 순서다.
+- 최초 등록 당시 설치: CMD에서 PowerShell을 호출하며 `%LOCALAPPDATA%\MediaToolkit`에 `app/`을 `robocopy /E`로 복사한다. 번들 Python 검사, 두 Native Messaging 호스트의 launcher·manifest 생성, 현재 사용자 레지스트리 등록, Whale 압축해제 확장 로드 요청 순서다.
 - 업데이트: 현재 소스에 별도 자동 업데이트·버전 검사·롤백 로직은 없다. 같은 설치 스크립트를 새 배포본에서 다시 실행하는 수동 갱신 경로만 확인했다. 복사 시 제거된 파일은 자동 정리되지 않는다.
 - Music/Video 호스트는 각각 로컬 yt-dlp와 FFmpeg를 호출한다. Deno는 번들 실행 경로에 놓이고 생성되는 launcher의 `PATH`에 추가된다.
 
