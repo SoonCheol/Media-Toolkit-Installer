@@ -23,6 +23,14 @@ class NativeTests(unittest.TestCase):
             with self.subTest(data=data), self.assertRaises(ValueError):
                 read_message(io.BytesIO(data))
 
+    def test_large_unicode_response(self):
+        stream = io.BytesIO()
+        data = {"title": "한" * 200_000}
+        write_message(data, stream)
+        self.assertLess(len(stream.getvalue()), MAX_MESSAGE)
+        stream.seek(0)
+        self.assertEqual(read_message(stream), data)
+
     def test_oversize_response(self):
         stream = io.BytesIO()
         with self.assertRaises(ValueError):

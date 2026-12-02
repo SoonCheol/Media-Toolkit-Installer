@@ -26,7 +26,7 @@ def read_message(stream=None):
 
 def write_message(value, stream=None):
     stream = sys.stdout.buffer if stream is None else stream
-    data = json.dumps(value, ensure_ascii=True).encode("utf-8")
+    data = json.dumps(value, ensure_ascii=False).encode("utf-8")
     if not 0 < len(data) <= MAX_MESSAGE:
         raise ValueError("Native response too large; reduce playlist size")
     stream.write(len(data).to_bytes(4, "little") + data)
