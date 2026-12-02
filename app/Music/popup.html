@@ -38,7 +38,7 @@
   </div>
 
   <div class="button-group" id="initialActions">
-    <button id="extractCurrent" class="btn primary">✨ 현재 영상의 음악 추출</button>
+    <button id="extractCurrent" class="btn primary" disabled>✨ 현재 영상의 음악 추출</button>
     <button id="extractPlaylist" class="btn secondary" disabled>☰ 플레이리스트 음악 추출</button>
   </div>
 
@@ -55,13 +55,13 @@
     </div>
 
     <div class="auto-source">
-      <button id="fetchDescBtn" class="small-btn">설명란에서 타임스탬프 가져오기</button>
+      <button id="fetchDescBtn" class="small-btn" disabled>설명란에서 타임스탬프 가져오기</button>
       <button id="clearBtn" class="small-btn" style="margin-left:auto; color:#ff4d8d; border-color:#ff8cb3;">🗑️ 내용 지우기</button>
     </div>
 
     <textarea id="timelineInput" rows="10" placeholder="TimeStemp.txt 파일 드래그앤드롭 & 붙여넣기 가능"></textarea>
 
-    <div id="parseInfo" class="parse-info">6 트랙 · 7 라인 · regex: \d{1,2}:\d{2}(?::\d{2})?</div>
+    <div id="parseInfo" class="parse-info">0 트랙</div>
 
     <div class="options">
       <label><input type="checkbox" id="thumbCheck" checked> 썸네일을 mp3 앨범아트로 포함</label>
@@ -84,7 +84,7 @@
   </div>
 </div>
 
-<script src="timeline.js"></script><script src="Popup.js"></script>
+<script src="../youtube-url.js"></script><script src="timeline.js"></script><script src="Popup.js"></script>
 <script src="../selection.js"></script></body>
 </html>
 

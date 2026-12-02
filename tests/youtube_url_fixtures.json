@@ -1,0 +1,144 @@
+[
+  {
+    "input": "https://www.youtube.com/watch?v=abcdefghijk",
+    "expected": {
+      "videoId": "abcdefghijk",
+      "playlistId": "",
+      "videoUrl": "https://www.youtube.com/watch?v=abcdefghijk",
+      "playlistUrl": ""
+    }
+  },
+  {
+    "input": "https://www.youtube.com/watch?v=abcdefghijk&list=PLexample",
+    "expected": {
+      "videoId": "abcdefghijk",
+      "playlistId": "PLexample",
+      "videoUrl": "https://www.youtube.com/watch?v=abcdefghijk",
+      "playlistUrl": "https://www.youtube.com/playlist?list=PLexample"
+    }
+  },
+  {
+    "input": "https://music.youtube.com/watch?v=abcdefghijk",
+    "expected": {
+      "videoId": "abcdefghijk",
+      "playlistId": "",
+      "videoUrl": "https://www.youtube.com/watch?v=abcdefghijk",
+      "playlistUrl": ""
+    }
+  },
+  {
+    "input": "https://m.youtube.com/watch?v=abcdefghijk",
+    "expected": {
+      "videoId": "abcdefghijk",
+      "playlistId": "",
+      "videoUrl": "https://www.youtube.com/watch?v=abcdefghijk",
+      "playlistUrl": ""
+    }
+  },
+  {
+    "input": "http://youtu.be/abcdefghijk?list=PLexample",
+    "expected": {
+      "videoId": "abcdefghijk",
+      "playlistId": "PLexample",
+      "videoUrl": "https://www.youtube.com/watch?v=abcdefghijk",
+      "playlistUrl": "https://www.youtube.com/playlist?list=PLexample"
+    }
+  },
+  {
+    "input": "https://youtube.com/shorts/abcdefghijk/?feature=share",
+    "expected": {
+      "videoId": "abcdefghijk",
+      "playlistId": "",
+      "videoUrl": "https://www.youtube.com/watch?v=abcdefghijk",
+      "playlistUrl": ""
+    }
+  },
+  {
+    "input": "https://www.youtube.com/live/abcdefghijk",
+    "expected": {
+      "videoId": "abcdefghijk",
+      "playlistId": "",
+      "videoUrl": "https://www.youtube.com/watch?v=abcdefghijk",
+      "playlistUrl": ""
+    }
+  },
+  {
+    "input": "https://www.youtube.com/embed/abcdefghijk",
+    "expected": {
+      "videoId": "abcdefghijk",
+      "playlistId": "",
+      "videoUrl": "https://www.youtube.com/watch?v=abcdefghijk",
+      "playlistUrl": ""
+    }
+  },
+  {
+    "input": "https://www.youtube.com/playlist?list=PLexample",
+    "expected": {
+      "videoId": "",
+      "playlistId": "PLexample",
+      "videoUrl": "",
+      "playlistUrl": "https://www.youtube.com/playlist?list=PLexample"
+    }
+  },
+  {
+    "input": "https://youtube.com/watch?list=PLexample",
+    "expected": {
+      "videoId": "",
+      "playlistId": "PLexample",
+      "videoUrl": "",
+      "playlistUrl": "https://www.youtube.com/playlist?list=PLexample"
+    }
+  },
+  {
+    "input": "https://www.youtube.com/",
+    "expected": null
+  },
+  {
+    "input": "https://youtube.com.evil.test/watch?v=abcdefghijk",
+    "expected": null
+  },
+  {
+    "input": "https://a@youtube.com/watch?v=abcdefghijk",
+    "expected": null
+  },
+  {
+    "input": "https://youtube.com:999/watch?v=abcdefghijk",
+    "expected": null
+  },
+  {
+    "input": "https://youtube.com/watch?v=short",
+    "expected": null
+  },
+  {
+    "input": "https://youtube.com/shorts/abcdefghijk/extra",
+    "expected": null
+  },
+  {
+    "input": "https://youtube.com/foo/../watch?v=abcdefghijk",
+    "expected": null
+  },
+  {
+    "input": "https://youtube.com\\watch?v=abcdefghijk",
+    "expected": null
+  },
+  {
+    "input": "https://youtube.com/watch?v=&v=abcdefghijk",
+    "expected": null
+  },
+  {
+    "input": "https://youtube.com/playlist?list=bad%20id",
+    "expected": null
+  },
+  {
+    "input": "ftp://youtube.com/watch?v=abcdefghijk",
+    "expected": null
+  },
+  {
+    "input": null,
+    "expected": null
+  },
+  {
+    "input": [],
+    "expected": null
+  }
+]
