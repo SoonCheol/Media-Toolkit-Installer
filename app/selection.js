@@ -1,7 +1,6 @@
 function choosePlaylistEntries(entries) {
   const slot = document.getElementById('playlist-slot');
   const original = document.getElementById('playlist-original');
-  const trigger = document.getElementById('extractPlaylist') || document.getElementById('playlistBtn');
   return new Promise(resolve => {
     const toolbar = document.createElement('div');
     toolbar.className = 'inline-playlist-toolbar';

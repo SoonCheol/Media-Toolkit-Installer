@@ -19,8 +19,6 @@ function requestMusicHost(payload) {
 }
 
 let currentInfo = null;
-let parsedTracks = [];
-let userHasCleared = false;
 
 function renderTracks(tracks) {
   const infoEl = document.getElementById('parseInfo');
@@ -111,8 +109,7 @@ async function loadVideoInfo() {
 }
 
 document.getElementById('timelineInput').addEventListener('input', function(e) {
-  parsedTracks = parseTimeline(e.target.value);
-  renderTracks(parsedTracks);
+  renderTracks(parseTimeline(e.target.value));
 });
 
 const textarea = document.getElementById('timelineInput');
@@ -125,8 +122,7 @@ textarea.addEventListener('drop', async function(e){
   if (file && file.name.toLowerCase().endsWith('.txt')) {
     const text = await file.text();
     textarea.value = text;
-    parsedTracks = parseTimeline(text);
-    renderTracks(parsedTracks);
+    renderTracks(parseTimeline(text));
   }
 });
 
@@ -144,10 +140,9 @@ document.getElementById('fetchDescBtn').addEventListener('click', async function
       btn.disabled = false;
       return;
     }
-    parsedTracks = parseTimeline(source);
+    const parsedTracks = parseTimeline(source);
     textarea.value = parsedTracks.map(({time, name}) => time + ' ' + name).join('\n');
     renderTracks(parsedTracks);
-    userHasCleared = false;
   } catch(e) {
     console.error(e);
   } finally {
@@ -160,12 +155,8 @@ document.getElementById('clearBtn')?.addEventListener('click', async function() 
   const taClear = document.getElementById('timelineInput');
   if (taClear) {
     taClear.value = '';
-    parsedTracks = [];
-    renderTracks(parsedTracks);
-    taClear.style.height = '122px';
+    renderTracks([]);
     taClear.focus();
-    userHasCleared = true;
-    if (currentInfo) currentInfo.timelineSource = '';
   }
 });
 

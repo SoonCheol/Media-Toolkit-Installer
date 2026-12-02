@@ -5,10 +5,6 @@
   "description": "yt-dlp + ffmpeg.exe로 타임라인 분할 - exe는 확장폴더에 넣기",
   "permissions": [
     "activeTab",
-    "scripting",
-    "downloads",
-    "offscreen",
-    "storage",
     "nativeMessaging",
     "tabs"
   ],
@@ -31,9 +27,6 @@
     "32": "icons/media-toolkit-32.png",
     "48": "icons/media-toolkit-48.png",
     "128": "icons/media-toolkit-128.png"
-  },
-  "background": {
-    "service_worker": "Music/background.js"
   },
   "content_scripts": [
     {
