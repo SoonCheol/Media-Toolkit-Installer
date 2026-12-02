@@ -8,8 +8,8 @@
 | --- | --- | --- | --- |
 | CPython Windows x64 | 3.14.6 | `app/runtime/python/` 전체 설치본 | [Python 3.14.6 공식 배포](https://www.python.org/downloads/release/python-3146/) |
 | Deno Windows x64 | 2.9.5 | `app/runtime/bin/deno.exe` | [Deno v2.9.5 공식 배포](https://github.com/denoland/deno/releases/tag/v2.9.5) |
-| yt-dlp Windows x64 standalone | 2026.08.19 | `app/hosts/music/yt-dlp.exe`, `app/hosts/video/yt-dlp.exe` | [yt-dlp 2026.08.19 공식 배포](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.08.19) |
-| FFmpeg·FFprobe Windows x64 | `N-125365-g9a01c1cb6a-20260630` | Music과 Video 각 호스트의 `ffmpeg.exe`, `ffprobe.exe` | [FFmpeg Windows 빌드 프로젝트](https://github.com/BtbN/FFmpeg-Builds) |
+| yt-dlp Windows x64 standalone | 2026.08.19 | `app/runtime/bin/yt-dlp.exe` | [yt-dlp 2026.08.19 공식 배포](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.08.19) |
+| FFmpeg·FFprobe Windows x64 | `N-125365-g9a01c1cb6a-20260630` | `app/runtime/bin/ffmpeg.exe`, `app/runtime/bin/ffprobe.exe` 및 Shared 빌드 동반 DLL | [FFmpeg Windows 빌드 프로젝트](https://github.com/BtbN/FFmpeg-Builds) |
 
 원본 FFmpeg 파일의 배포 아카이브 출처는 현재 폴더만으로 확정할 수 없다. 위 빌드 프로젝트에서 Windows x64 빌드를 확보하되, 기존 바이너리와 완전히 같은 파일이 필요하면 보존 중인 로컬 배포본을 사용하고 아래 SHA-256으로 대조한다. 다른 FFmpeg 빌드는 지원 코덱과 라이선스 조건이 다를 수 있다.
 
@@ -18,21 +18,20 @@
 ## 배치와 확인
 
 1. 공식 배포처에서 위 버전의 Windows x64 파일을 받는다. CPython은 Windows 설치본을 `app/runtime/python/`에 준비하고, 필요하면 위 Python 패키지를 해당 `python.exe -m pip`으로 설치한다. 기존 `app/runtime/python/LICENSE.txt` 고지를 유지한다.
-2. Deno와 세 실행 파일을 표의 경로에 놓는다. Music/Video에는 동일한 yt-dlp, FFmpeg, FFprobe를 각각 복사한다. 설치 스크립트가 각 호스트의 상대 경로에서 호출하기 때문이다.
+2. Deno와 세 실행 파일을 공용 `app/runtime/bin/`에 놓는다. FFmpeg Shared 빌드는 동일 배포 폴더의 DLL과 라이선스 고지를 함께 둔다. 기존 호스트별 번들도 설치기 입력으로 지원한다.
 3. 다음 명령으로 경로와 버전을 확인한다.
 
 ```powershell
 $required = @(
   'app/runtime/python/python.exe', 'app/runtime/bin/deno.exe',
-  'app/hosts/music/yt-dlp.exe', 'app/hosts/music/ffmpeg.exe', 'app/hosts/music/ffprobe.exe',
-  'app/hosts/video/yt-dlp.exe', 'app/hosts/video/ffmpeg.exe', 'app/hosts/video/ffprobe.exe'
+  'app/runtime/bin/yt-dlp.exe', 'app/runtime/bin/ffmpeg.exe', 'app/runtime/bin/ffprobe.exe'
 )
 $required | ForEach-Object { if (-not (Test-Path -LiteralPath $_)) { throw "Missing: $_" } }
 & .\app\runtime\python\python.exe --version
 & .\app\runtime\bin\deno.exe --version
-& .\app\hosts\music\yt-dlp.exe --version
-& .\app\hosts\music\ffmpeg.exe -version
-& .\app\hosts\music\ffprobe.exe -version
+& .\app\runtime\bin\yt-dlp.exe --version
+& .\app\runtime\bin\ffmpeg.exe -version
+& .\app\runtime\bin\ffprobe.exe -version
 ```
 
 4. 저장소 루트에서 설치용 ZIP을 만든다. 출력은 저장소 밖에 둔다. 다른 이름으로 보관 중인 ZIP을 덮어쓰지 않는다.
