@@ -70,6 +70,14 @@
 - 시험용 설치 패키지 [Media-Toolkit-1.0.3-Beta](https://github.com/SoonCheol/Media-Toolkit-Installer/actions/runs/46922089354/artifacts/15628556492) 생성 및 업로드 확인. 41개 파일, 원본 후보 커밋 `b6aca826e6ea34ab0eece21c6986d3639c109128`, 내부 소스 ZIP SHA-256 `4da80103533ce4b7eea125637dc0220871f1110b7842c328e588bb92d3407f73`. 압축 해제 후 ValidateOnly 실행 통과, 기존 설치 manifest 해시 보존. GitHub Actions 산출물 보존 30일. 정식 릴리스/사용자 PC 실기는 미완료.
 - 원본 커밋 `621cb0e`과 비교하여 설치 CMD, 확장 ID 파일 및 공개키, 다운로드 경로 모듈, shell HTML/CSS, Link 스크립트가 동일함을 확인했다.
 
+## 2026-12-03 1.0.4 Beta 수정안
+
+- Music/Video/Link 개별 버전 표시를 제거하고 manifest의 version_name 또는 version을 공통 version.js로 표시한다. 기존 공개키 및 확장 ID 유지.
+- Chrome/Whale/Edge 설치 감지와 선택 설치 인자, 기본 경로의 Default 및 Profile N 등록 상태 읽기 전용 검사, 중복 로드 건너뛰기, 동일 Native Messaging 레지스트리 기본값 쓰기 생략. 등록 흔적은 활성화/로드 성공을 보장하지 않는다. 사용자 지정 프로필 경로는 자동 감지하지 않는다.
+- 필수 도구가 발견되지 않으면 WinGet의 정확한 패키지 ID로 설치 후 PATH를 재검색한다. ValidateOnly 및 NoDependencyInstall에서는 외부 도구 설치 금지. 이미 발견된 실행 파일이 손상됐으면 기존 검증에서 중단하며 강제 교체하지 않는다.
+- Chrome/Edge 최초 등록은 수동 Load unpacked가 필요하다. Whale 자동 로드는 기존 동작을 유지하되 미등록 프로필에 한정한다. WinGet이 설치한 외부 앱은 Media Toolkit 자체 롤백 대상이 아니다.
+- Windows CI 및 실제 사용자 PC 검증 전까지 후보 상태로 관리한다.
+
 ## 확정 개발 로드맵
 
 | 단계 | 작업 | 상태 |
@@ -100,7 +108,7 @@
 
 ## 확인한 배포 구조
 
-- 확장 manifest 버전: `1.0.3` (`1.0.3 Beta`). `manifest.json`의 공개키와 `extension-id.txt`는 보존한다.
+- 확장 manifest 후보 버전: `1.0.4` (`1.0.4 Beta`). `manifest.json`의 공개키와 `extension-id.txt`는 보존한다.
 - 최초 등록 당시 설치: CMD에서 PowerShell을 호출하며 `%LOCALAPPDATA%\MediaToolkit`에 `app/`을 `robocopy /E`로 복사한다. 번들 Python 검사, 두 Native Messaging 호스트의 launcher·manifest 생성, 현재 사용자 레지스트리 등록, Whale 압축해제 확장 로드 요청 순서다.
 - 업데이트: 수동 설치 실행 시 새 스테이징 검증 및 이전 설치 백업/예외 복구를 사용한다. 자동 업데이트 서비스 및 강제 종료 후 자동 복구는 없다.
 - Music/Video 호스트는 공용 runtime/bin을 우선 사용하고 기존 배치 경로는 호환용으로 유지한다. Deno는 번들 실행 경로에 놓이고 생성되는 launcher의 `PATH`에 추가된다.

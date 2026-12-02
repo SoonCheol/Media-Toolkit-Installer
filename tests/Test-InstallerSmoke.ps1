@@ -33,7 +33,7 @@ foreach ($feature in 'music','video') {
     $id = (Get-Content -LiteralPath (Join-Path $root 'app\extension-id.txt') -Raw).Trim()
     Assert ($manifest.allowed_origins.Count -eq 1 -and $manifest.allowed_origins[0] -eq "chrome-extension://$id/") 'Extension origin changed'
     $registered = 0
-    foreach ($registry in 'Software\Google\Chrome\NativeMessagingHosts','Software\Naver\Naver Whale\NativeMessagingHosts') {
+    foreach ($registry in 'Software\Google\Chrome\NativeMessagingHosts','Software\Naver\Naver Whale\NativeMessagingHosts','Software\Microsoft\Edge\NativeMessagingHosts') {
         $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("$registry\$name")
         if ($key) {
             try {

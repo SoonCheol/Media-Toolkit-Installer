@@ -39,6 +39,14 @@ async function main() {
     }
     assert(ready, 'Installed extension failed to load');
     assert.equal(await evaluate('chrome.runtime.id'),id);
+    const version = await evaluate("chrome.runtime.getManifest().version_name || chrome.runtime.getManifest().version");
+    for (const feature of ['Music', 'Video', 'Link']) {
+      const badge = await evaluate(`document.querySelector('iframe[title="${feature}"]').contentDocument.querySelector('[data-app-version]').textContent`);
+      assert.equal(badge, 'v' + version, feature + ' version differs');
+      const visible = await evaluate(`!document.querySelector('iframe[title="${feature}"]').contentDocument.querySelector('[data-app-version]').hidden`);
+      assert(visible, feature + ' version hidden');
+    }
+    console.log('PASS: all three panels display the installed manifest version ' + version);
     const perms = await evaluate('chrome.runtime.getManifest().permissions');
     assert.deepEqual(perms.slice().sort(),['activeTab','nativeMessaging','tabs']);
     const info = await evaluate("chrome.tabs.query({active:true,currentWindow:true}).then(tabs=>tabs.map(t=>({url:t.url,title:t.title})))");

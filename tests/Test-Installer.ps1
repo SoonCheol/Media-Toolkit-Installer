@@ -57,4 +57,43 @@ try {
         Assert ($null -ne $verified) 'Python probe failed; CI requires Python 3.12+'
         Write-Host 'PASS: Python version/path probe'
     }
+
+    # Synthetic browser profiles: no real user profile is read or changed.
+    $profileRoot = Join-Path $root 'BrowserData'
+    $default = Join-Path $profileRoot 'Default'
+    $second = Join-Path $profileRoot 'Profile 1'
+    $third = Join-Path $profileRoot 'Profile 2'
+    New-Item -ItemType Directory -Path $default,$second,$third | Out-Null
+    $id = 'eachehcgdlahklfcoakccolipldafmdi'
+    $prefs = Join-Path $default 'Secure Preferences'
+    [IO.File]::WriteAllText($prefs, ('{"extensions":{"settings":{"' + $id + '":{"path":"C:/MediaToolkit","state":0}}}}'))
+    $hash = (Get-FileHash -LiteralPath $prefs).Hash
+    [IO.File]::WriteAllText((Join-Path $second 'Preferences'),'{"extensions":{"settings":{}}}')
+    [IO.File]::WriteAllText((Join-Path $third 'Preferences'),'{invalid')
+    $profiles = @(Get-BrowserProfiles $profileRoot $id)
+    Assert ($profiles.Count -eq 3) 'Expected three browser profiles'
+    Assert (($profiles | Where-Object Name -eq 'Default').State -eq 'Registered') 'Existing extension not detected'
+    Assert (($profiles | Where-Object Name -eq 'Profile 1').State -eq 'Missing') 'Missing extension not detected'
+    Assert (($profiles | Where-Object Name -eq 'Profile 2').State -eq 'Unknown') 'Unreadable profile not distinguished'
+    Assert ((Get-FileHash -LiteralPath $prefs).Hash -eq $hash) 'Browser preferences changed'
+    Assert ((Get-BrowserProfiles (Join-Path $root 'not-yet-created') $id).State -eq 'Missing') 'Fresh browser not detected'
+    New-Item -ItemType Directory -Path (Join-Path $second "Extensions\$id") -Force | Out-Null
+    Assert ((Get-ProfileExtensionState $second $id).State -eq 'Unknown') 'Orphan extension folder treated as installed'
+    Write-Host 'PASS: registered/missing/unknown profiles; settings preserved'
+
+    $fakePrograms = Join-Path $root 'Programs'
+    foreach ($relative in 'Google\Chrome\Application\chrome.exe','Microsoft\Edge\Application\msedge.exe') {
+        $exe = Join-Path $fakePrograms $relative
+        New-Item -ItemType Directory -Path (Split-Path -Parent $exe) -Force | Out-Null
+        [IO.File]::WriteAllText($exe,'fixture')
+    }
+    $targets = @(Get-BrowserTargets $root @($fakePrograms) 'All')
+    Assert ($targets.Count -eq 2 -and $targets.Name -contains 'Chrome' -and $targets.Name -contains 'Edge') 'Automatic browser detection incorrect'
+    Assert ((Get-BrowserTargets $root @($fakePrograms) 'Edge').Name -eq 'Edge') 'Edge selection incorrect'
+    Assert (@(Get-BrowserTargets $root @($fakePrograms) 'Whale').Count -eq 0) 'Uninstalled browser not skipped'
+    $blocked = $false
+    try { Install-Dependency 'test.package' $false } catch { $blocked = $_.Exception.Message -like '*Automatic installation disabled*' }
+    Assert $blocked 'Dependency install must be disabled during validation'
+    Write-Host 'PASS: browser targeting and read-only dependency guard'
+
 } finally { Remove-Item -LiteralPath $root -Recurse -Force }

@@ -1,4 +1,9 @@
-param([switch]$ValidateOnly, [switch]$NoBrowserLaunch)
+param(
+    [Parameter(Position=0)][ValidateSet('All','Chrome','Whale','Edge')][string]$Browser = 'All',
+    [switch]$ValidateOnly,
+    [switch]$NoBrowserLaunch,
+    [switch]$NoDependencyInstall
+)
 $ErrorActionPreference = 'Stop'
 
 function Find-Executable([string]$Name) {
@@ -18,6 +23,90 @@ function Resolve-Executable([string]$Path) {
         $Path = $target
     }
     throw "Too many executable links: $Path"
+}
+
+
+function Refresh-ToolPath {
+    $paths = @([Environment]::GetEnvironmentVariable('Path','Machine'),
+               [Environment]::GetEnvironmentVariable('Path','User'), $env:Path)
+    $env:Path = ($paths -join ';')
+}
+
+function Install-Dependency([string]$Package, [bool]$Allowed) {
+    if (!$Allowed) { throw "Missing dependency $Package. Automatic installation disabled; see README.md." }
+    $winget = Find-Executable 'winget.exe'
+    if (!$winget) { throw "WinGet unavailable. Install Microsoft App Installer, or install $Package manually." }
+    Write-Host "Installing missing dependency: $Package (WinGet)"
+    & $winget install --id $Package --exact --source winget --no-upgrade | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "WinGet failed for $Package ($LASTEXITCODE). No Media Toolkit files have been replaced." }
+    Refresh-ToolPath
+}
+
+function Get-ProfileExtensionState([string]$Profile, [string]$Id) {
+    # Read only the extension settings entry. Never write or log browser preferences.
+    $found = $false
+    $uncertain = $false
+    $location = $null
+    foreach ($name in 'Secure Preferences','Preferences') {
+        $file = Join-Path $Profile $name
+        if (!(Test-Path -LiteralPath $file -PathType Leaf)) { continue }
+        try {
+            $json = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json
+            $settings = $json.extensions.settings
+            $entry = if ($settings) { $settings.PSObject.Properties[$Id] }
+            if ($entry -and $null -ne $entry.Value) {
+                $found = $true
+                if ($entry.Value.path) { $location = [string]$entry.Value.path }
+            }
+        } catch { $uncertain = $true }
+    }
+    if ($found) {
+        return @{ State='Registered'; Path=$location }
+    }
+    if ($uncertain -or (Test-Path -LiteralPath (Join-Path $Profile "Extensions\$Id"))) {
+        return @{ State='Unknown'; Path=$null }
+    }
+    return @{ State='Missing'; Path=$null }
+}
+
+function Get-BrowserProfiles([string]$UserData, [string]$Id) {
+    $profiles = @()
+    if (Test-Path -LiteralPath $UserData -PathType Container) {
+        try {
+            $profiles = @(Get-ChildItem -LiteralPath $UserData -Directory -ErrorAction Stop |
+                Where-Object { $_.Name -eq 'Default' -or $_.Name -match '^Profile \d+$' })
+        } catch {
+            return @{ Name='Default'; State='Unknown'; Path=$null }
+        }
+    }
+    if (!$profiles.Count) {
+        return @{ Name='Default'; State='Missing'; Path=$null }
+    }
+    foreach ($profile in $profiles) {
+        $result = Get-ProfileExtensionState $profile.FullName $Id
+        $result.Name = $profile.Name
+        $result
+    }
+}
+
+function Get-BrowserTargets([string]$Local, [string[]]$Roots, [string]$Selection) {
+    $browsers = @(
+        @{ Name='Chrome'; Relative='Google\Chrome\Application\chrome.exe'; Registry='Software\Google\Chrome\NativeMessagingHosts'; Page='chrome://extensions/'; Data='Google\Chrome\User Data' },
+        @{ Name='Whale'; Relative='Naver\Naver Whale\Application\whale.exe'; Registry='Software\Naver\Naver Whale\NativeMessagingHosts'; Page='whale://extensions'; Data='Naver\Naver Whale\User Data' },
+        @{ Name='Edge'; Relative='Microsoft\Edge\Application\msedge.exe'; Registry='Software\Microsoft\Edge\NativeMessagingHosts'; Page='edge://extensions/'; Data='Microsoft\Edge\User Data' }
+    )
+    foreach ($item in $browsers) {
+        if ($Selection -ne 'All' -and $Selection -ne $item.Name) { continue }
+        $exe = $Roots | ForEach-Object { Join-Path $_ $item.Relative } |
+            Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+        if (!$exe) {
+            Write-Host "$($item.Name): browser not installed; skipped."
+            continue
+        }
+        $item.Exe = $exe
+        $item.UserData = Join-Path $Local $item.Data
+        $item
+    }
 }
 
 function Copy-Tree([string]$From, [string]$To, [string[]]$Extra = @()) {
@@ -193,26 +282,14 @@ try {
     $stage = Join-Path $local "MediaToolkit.stage.$token"
     $backup = Join-Path $local "MediaToolkit.backup.$token"
 
-    # Refresh PATH after WinGet installations without requiring a new terminal.
-    $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' +
-                [Environment]::GetEnvironmentVariable('Path','User') + ';' + $env:Path
-
-    $browsers = @(
-        @{ Name='Chrome'; Relative='Google\Chrome\Application\chrome.exe'; Registry='Software\Google\Chrome\NativeMessagingHosts'; Page='chrome://extensions/' },
-        @{ Name='Whale'; Relative='Naver\Naver Whale\Application\whale.exe'; Registry='Software\Naver\Naver Whale\NativeMessagingHosts'; Page='whale://extensions' }
-    )
+    Refresh-ToolPath
+    $allowDependencyInstall = !$ValidateOnly -and !$NoDependencyInstall
     $roots = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $local) | Where-Object { $_ } | Select-Object -Unique
-    $detected = @(
-        foreach ($browser in $browsers) {
-            $exe = $roots | ForEach-Object { Join-Path $_ $browser.Relative } |
-                Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-            if ($exe) {
-                $browser.Exe = $exe
-                $browser
-            }
-        }
-    )
-    if (!$detected.Count) { throw 'Install Google Chrome or Naver Whale first.' }
+    $detected = @(Get-BrowserTargets $local $roots $Browser)
+    if (!$detected.Count) {
+        Write-Host 'No selected supported browser installed; nothing to do.'
+        exit 0
+    }
 
     $manifest = Get-Content -LiteralPath (Join-Path $source 'manifest.json') -Raw | ConvertFrom-Json
     $sha = [Security.Cryptography.SHA256]::Create()
@@ -220,6 +297,10 @@ try {
     $id = -join ($hash[0..15] | ForEach-Object { [char](97 + ($_ -shr 4)); [char](97 + ($_ -band 15)) })
     $expectedId = (Get-Content -LiteralPath (Join-Path $source 'extension-id.txt') -Raw).Trim()
     if ($id -ne $expectedId) { throw 'Extension ID does not match manifest key.' }
+
+    foreach ($target in $detected) {
+        $target.Profiles = @(Get-BrowserProfiles $target.UserData $id)
+    }
 
     # Build a clean sibling directory. Never modify the current installation during preparation.
     $sourceBin = Join-Path $source 'runtime\bin'
@@ -233,10 +314,21 @@ try {
     $fallback = @((Join-Path $destination 'runtime\bin'), (Join-Path $destination 'hosts\music'), (Join-Path $destination 'hosts\video'))
     foreach ($name in 'yt-dlp.exe','deno.exe') {
         $tool = Find-Tool $name $dirs $fallback
-        if (!$tool) { throw "Missing $name. See README.md." }
+        if (!$tool) {
+            $package = if ($name -eq 'yt-dlp.exe') { 'yt-dlp.yt-dlp' } else { 'DenoLand.Deno' }
+            Install-Dependency $package $allowDependencyInstall
+            $tool = Find-Tool $name $dirs $fallback
+        }
+        if (!$tool) { throw "Missing $name after dependency check. See README.md." }
+        Write-Host "Using $name"
         [IO.File]::Copy($tool, (Join-Path $bin $name), $true)
     }
-    $pair = Find-FFmpegPair $dirs $fallback
+    try { $pair = Find-FFmpegPair $dirs $fallback }
+    catch {
+        if ($_.Exception.Message -ne 'Missing matching FFmpeg and FFprobe. Install them from the same distribution.') { throw }
+        Install-Dependency 'Gyan.FFmpeg' $allowDependencyInstall
+        $pair = Find-FFmpegPair $dirs $fallback
+    }
     [IO.File]::Copy($pair.FFmpeg, (Join-Path $bin 'ffmpeg.exe'), $true)
     [IO.File]::Copy($pair.FFprobe, (Join-Path $bin 'ffprobe.exe'), $true)
     # Shared FFmpeg builds require companion DLLs from the same distribution.
@@ -256,7 +348,12 @@ try {
     $ffprobeVersion = @(& (Join-Path $bin 'ffprobe.exe') -version)
     if ($LASTEXITCODE -ne 0 -or $ffprobeVersion[0] -notmatch '^ffprobe version (\S+)' -or $Matches[1] -ne $version) { throw 'FFprobe validation failed or FFmpeg versions differ.' }
 
-    $python = Find-Python $stage $destination
+    try { $python = Find-Python $stage $destination }
+    catch {
+        if ($_.Exception.Message -ne 'A working Python 3.12 or newer (Python 3) is required. See README.md.') { throw }
+        Install-Dependency 'Python.Python.3.14' $allowDependencyInstall
+        $python = Find-Python $stage $destination
+    }
     $checkCode = "import pathlib,sys; p=pathlib.Path(sys.argv[1]); files=list(p.rglob('*.py')); assert files; [compile(f.read_bytes(), str(f), 'exec') for f in files]; sys.path.insert(0,str(p)); import native,runtime_paths,paths"
     & ($python.Path) -I -c $checkCode (Join-Path $stage 'hosts')
     if ($LASTEXITCODE -ne 0) { throw 'Host Python validation failed.' }
@@ -297,6 +394,11 @@ try {
     $touched = New-Object 'System.Collections.Generic.List[string]'
     $register = {
         foreach ($registration in $registrations) {
+            $previous = $snapshots[$registration.Path]
+            if ($previous.HasDefault -and $previous.Kind -eq [Microsoft.Win32.RegistryValueKind]::String -and $previous.Value -eq $registration.Manifest) {
+                Write-Host "$($registration.Browser) / $($registration.Feature) : already registered; skipped"
+                continue
+            }
             $touched.Add($registration.Path)
             $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($registration.Path)
             try { $key.SetValue('', $registration.Manifest) } finally { $key.Dispose() }
@@ -320,21 +422,37 @@ try {
     }
 
     Write-Host "Files and native hosts installed: $destination"
-    foreach ($browser in $detected) {
-        try {
-            if ($NoBrowserLaunch) { }
-            elseif ($browser.Name -eq 'Whale') {
-                Start-Process -FilePath $browser.Exe -WindowStyle Hidden -ArgumentList @("--load-extension=""$destination""", $browser.Page)
-            } else {
-                Start-Process -FilePath $browser.Exe -ArgumentList $browser.Page
+    foreach ($target in $detected) {
+        foreach ($profile in $target.Profiles) {
+            $label = "$($target.Name) / $($profile.Name)"
+            if ($profile.State -eq 'Registered') {
+                Write-Host "$label : extension already registered; skip loading."
+                if ($profile.Path -and $profile.Path -ne $destination) {
+                    Write-Warning "$label : existing extension may use a different folder; verify on the extensions page."
+                } else {
+                    Write-Host "$label : reload existing extension to apply the shared update."
+                }
+                continue
             }
-        } catch {
-            Write-Warning "Open $($browser.Page) manually."
+            if ($profile.State -eq 'Unknown') {
+                Write-Warning "$label : extension status unknown; check manually before loading."
+            } else {
+                Write-Host "$label : extension not detected; manual first-time load required."
+            }
+            if (!$NoBrowserLaunch) {
+                try {
+                    if ($target.Name -eq 'Whale' -and $profile.State -eq 'Missing') {
+                        Start-Process -FilePath $target.Exe -ArgumentList @("--profile-directory=""$($profile.Name)""", "--load-extension=""$destination""", $target.Page)
+                    } else {
+                        Start-Process -FilePath $target.Exe -ArgumentList @("--profile-directory=""$($profile.Name)""", $target.Page)
+                    }
+                } catch { Write-Warning "Open $($target.Page) manually." }
+            }
+            Write-Host "$label : check extensions page; enable Developer mode and Load unpacked if missing."
         }
-        Write-Host "In $($browser.Name), enable Developer mode and select Load unpacked if needed."
     }
     Write-Host "Select: $destination"
-    Write-Host 'If already loaded from another folder, keep it until you have tested the new installation.'
+    Write-Host 'Browser extension loading is not confirmed by native host registration. Check the browser extensions page.'
     exit 0
 } catch {
     Write-Host $_ -ForegroundColor Red

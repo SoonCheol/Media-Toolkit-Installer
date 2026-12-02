@@ -38,7 +38,7 @@ def main():
         assert ROOT_FILES <= files.keys()
         manifest = json.loads(files["app/manifest.json"])
         version = manifest["version"]
-        assert version == "1.0.3" and manifest["version_name"] == "1.0.3 Beta"
+        assert re.fullmatch(r"\d+\.\d+\.\d+", version) and manifest["version_name"] == f"{version} Beta"
         assert files["app/extension-id.txt"].decode().strip() == "eachehcgdlahklfcoakccolipldafmdi"
         files["SOURCE-COMMIT.txt"] = (sha + "\n").encode("ascii")
         target = output / f"Media-Toolkit-{version}-Beta-source.zip"
