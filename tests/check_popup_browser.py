@@ -2,6 +2,7 @@
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -106,9 +107,11 @@ def main():
                    "--user-data-dir=" + profile, "--dump-dom", "--virtual-time-budget=10000",
                    f"http://127.0.0.1:{server.server_port}/fixture"]
             run = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", timeout=90)
-            print(run.stdout)
-            if run.returncode or '<pre id="result">PASS:' not in run.stdout:
-                print(run.stderr)
+            match = re.search(r'<pre id="result">(.*?)</pre>', run.stdout, re.S)
+            summary = match.group(1) if match else 'No result returned'
+            print(summary.encode('ascii', 'backslashreplace').decode('ascii'))
+            if run.returncode or not summary.startswith('PASS:'):
+                print(run.stderr.encode('ascii', 'backslashreplace').decode('ascii'))
                 raise RuntimeError("Popup browser fixture failed")
     finally:
         server.shutdown()
