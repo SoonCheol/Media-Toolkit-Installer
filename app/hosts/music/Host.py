@@ -9,7 +9,7 @@ BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE.parent))
 from paths import download_root, playlist_folder, publish, safe_name
 from runtime_paths import media_bin
-from media_info import audio_duration, validate_boundaries
+from media_info import audio_duration, validate_boundaries, stream_codec
 from native import read_message, write_message, parse_media_url, valid_video_id, validate_titles, validate_tracks
 
 BIN = media_bin(BASE)
@@ -90,20 +90,44 @@ def extract_audio(job, url, folder, prefix=""):
         tracks = job.get("tracks") or [(0, job["title"])]
         if job.get("tracks"):
             validate_boundaries(tracks, audio_duration(source, BIN / "ffprobe.exe"))
+        # Copy AAC only for a complete, unsplit track. Accurate split boundaries
+        # continue to use the original encoding path.
+        probe = BIN / "ffprobe.exe"
+        copy_audio = extension == "m4a" and not job.get("tracks") and stream_codec(source, probe, "a:0") == "aac"
+        has_cover = art and cover.is_file()
+        copy_cover = has_cover and stream_codec(cover, probe, "v:0") == "mjpeg"
         outputs = []
         for index, (start, name) in enumerate(tracks):
             number = f"{index + 1:02}. " if job.get("tracks") else prefix
             output = work / f"{number}{name}.{extension}"
-            ffmpeg = [str(BIN / "ffmpeg.exe"), "-nostdin", "-ss", str(start), "-i", str(source)]
-            if art and cover.is_file():
-                ffmpeg += ["-i", str(cover), "-map", "0:a:0", "-map", "1:v:0", "-c:v", "mjpeg", "-disposition:v", "attached_pic"]
-            else:
-                ffmpeg += ["-map", "0:a:0"]
-            if index + 1 < len(tracks):
-                ffmpeg += ["-t", str(tracks[index + 1][0] - start)]
-            stage(f"[2] Encoding {index + 1}/{len(tracks)}: {name}", ffmpeg + codec + [str(output)])
-            if not output.stat().st_size:
-                raise RuntimeError(f"Empty output: {output.name}")
+            label = f"[2] Encoding {index + 1}/{len(tracks)}: {name}"
+
+            def command(use_audio_copy, use_cover_copy):
+                ffmpeg = [str(BIN / "ffmpeg.exe"), "-nostdin"]
+                if not use_audio_copy:
+                    ffmpeg += ["-ss", str(start)]
+                ffmpeg += ["-i", str(source)]
+                if has_cover:
+                    ffmpeg += ["-i", str(cover), "-map", "0:a:0", "-map", "1:v:0",
+                               "-c:v", "copy" if use_cover_copy else "mjpeg", "-disposition:v", "attached_pic"]
+                else:
+                    ffmpeg += ["-map", "0:a:0"]
+                if index + 1 < len(tracks):
+                    ffmpeg += ["-t", str(tracks[index + 1][0] - start)]
+                return ffmpeg + (["-c:a", "copy"] if use_audio_copy else codec) + [str(output)]
+
+            try:
+                stage(label, command(copy_audio, copy_cover))
+                if not output.is_file() or not output.stat().st_size:
+                    raise RuntimeError(f"Empty output: {output.name}")
+            except RuntimeError:
+                if not (copy_audio or copy_cover):
+                    raise
+                # Never publish a partial copy. Retry only inside our private work dir.
+                output.unlink(missing_ok=True)
+                stage(label + " (copy fallback)", command(False, False))
+                if not output.is_file() or not output.stat().st_size:
+                    raise RuntimeError(f"Empty output: {output.name}")
             outputs.append(output)
         print("[3] Saving verified outputs and cleaning temporary files", flush=True)
         for output in outputs:
