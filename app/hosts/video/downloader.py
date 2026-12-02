@@ -10,14 +10,21 @@ from runtime_paths import media_bin
 BIN = media_bin(BASE)
 
 
+def format_options(quality):
+    if quality not in {"best", "1080", "720"}:
+        raise ValueError("Invalid quality")
+    limit = "" if quality == "best" else f"[height<={quality}]"
+    # Choose video resolution before codec; prefer AAC audio when available.
+    formats = f"bv*{limit}+ba[ext=m4a]/bv*{limit}+ba/b{limit}"
+    return ["-f", formats, "--format-sort-force", "-S", "res,vcodec:h264,acodec:aac,ext:mp4:m4a",
+            "--merge-output-format", "mp4", "--remux-video", "mp4", "--no-post-overwrites"]
+
+
 def download(urls, quality, output):
     print("[1] Reading video information and downloading streams", flush=True)
-    limit = "" if quality == "best" else f"[height<={quality}]"
-    formats = f"bv*[vcodec^=avc][ext=mp4]{limit}+ba[ext=m4a]/b[ext=mp4]{limit}/bv*{limit}+ba/b{limit}"
     return subprocess.run([
         str(BIN / "yt-dlp.exe"), "--no-playlist", "--no-overwrites", "--progress", "--ffmpeg-location", str(BIN),
-        "-P", str(output), "-f", formats, "-S", "res,ext:mp4:m4a,vcodec:avc",
-        "--merge-output-format", "mp4", "-o", "%(title)s [%(id)s].%(ext)s", "--", *urls,
+        "-P", str(output), *format_options(quality), "-o", "%(title)s [%(id)s].%(ext)s", "--", *urls,
     ], cwd=BASE).returncode
 
 
