@@ -11,7 +11,7 @@ function Resolve-Executable([string]$Path) {
     for ($i = 0; $i -lt 8; $i++) {
         if (!(Test-Path -LiteralPath $Path -PathType Leaf)) { return }
         $item = Get-Item -LiteralPath $Path -Force
-        if (!$item.LinkType) { return $item.FullName }
+        if ($item.LinkType -ne 'SymbolicLink') { return $item.FullName }
         $target = @($item.Target)[0]
         if (!$target) { throw "Cannot resolve executable link: $Path" }
         if (![IO.Path]::IsPathRooted($target)) { $target = Join-Path $item.DirectoryName $target }
@@ -30,15 +30,20 @@ function Check-Tool([string]$Path, [string]$Argument) {
     if ($LASTEXITCODE -ne 0) { throw "Could not run $Path ($LASTEXITCODE)" }
 }
 
-function Find-Tool([string]$Name, [string[]]$Directories) {
+function Find-Tool([string]$Name, [string[]]$Directories, [string[]]$Fallback = @()) {
     foreach ($dir in $Directories) {
         $resolved = Resolve-Executable (Join-Path $dir $Name)
         if ($resolved) { return $resolved }
     }
-    return (Resolve-Executable (Find-Executable $Name))
+    $path = Resolve-Executable (Find-Executable $Name)
+    if ($path) { return $path }
+    foreach ($dir in $Fallback) {
+        $path = Resolve-Executable (Join-Path $dir $Name)
+        if ($path) { return $path }
+    }
 }
 
-function Find-FFmpegPair([string[]]$Directories) {
+function Find-FFmpegPair([string[]]$Directories, [string[]]$Fallback = @()) {
     foreach ($dir in $Directories) {
         $ffmpeg = Resolve-Executable (Join-Path $dir 'ffmpeg.exe')
         $ffprobe = Resolve-Executable (Join-Path $dir 'ffprobe.exe')
@@ -48,8 +53,19 @@ function Find-FFmpegPair([string[]]$Directories) {
     }
     $ffmpeg = Resolve-Executable (Find-Executable 'ffmpeg.exe')
     $ffprobe = Resolve-Executable (Find-Executable 'ffprobe.exe')
+    if ($ffmpeg) {
+        $sibling = Resolve-Executable (Join-Path (Split-Path -Parent $ffmpeg) 'ffprobe.exe')
+        if ($sibling) { $ffprobe = $sibling }
+    }
     if ($ffmpeg -and $ffprobe -and ((Split-Path -Parent $ffmpeg) -eq (Split-Path -Parent $ffprobe))) {
         return @{ FFmpeg=$ffmpeg; FFprobe=$ffprobe; Directory=(Split-Path -Parent $ffmpeg) }
+    }
+    foreach ($dir in $Fallback) {
+        $ffmpeg = Resolve-Executable (Join-Path $dir 'ffmpeg.exe')
+        $ffprobe = Resolve-Executable (Join-Path $dir 'ffprobe.exe')
+        if ($ffmpeg -and $ffprobe -and ((Split-Path -Parent $ffmpeg) -eq (Split-Path -Parent $ffprobe))) {
+            return @{ FFmpeg=$ffmpeg; FFprobe=$ffprobe; Directory=(Split-Path -Parent $ffmpeg) }
+        }
     }
     throw 'Missing matching FFmpeg and FFprobe. Install them from the same distribution.'
 }
@@ -57,7 +73,7 @@ function Find-FFmpegPair([string[]]$Directories) {
 function Probe-Python([string]$Executable, [string[]]$Prefix = @()) {
     if (!$Executable) { return }
     $ErrorActionPreference = 'Continue'
-    $code = 'import sys,base64; assert (3,12) <= sys.version_info[:2] < (4,0); print("MT_PY:" + base64.b64encode(sys.executable.encode("utf-8")).decode("ascii"))'
+    $code = "import sys,base64; assert (3,12) <= sys.version_info[:2] < (4,0); print('MT_PY:' + base64.b64encode(sys.executable.encode('utf-8')).decode('ascii'))"
     $output = @(& $Executable @Prefix -I -c $code 2>$null)
     if ($LASTEXITCODE -ne 0) { return }
     $markers = @($output | Where-Object { $_ -is [string] -and $_ -match '^MT_PY:[A-Za-z0-9+/=]+$' })
@@ -169,7 +185,7 @@ try {
     $local = [Environment]::GetFolderPath('LocalApplicationData')
     $destination = Join-Path $local 'MediaToolkit'
     $source = Join-Path $PSScriptRoot 'app'
-    $lock = New-Object Threading.Mutex($false, "Local\MediaToolkitInstaller-$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)")
+    $lock = [Threading.Mutex]::new($false, "Local\MediaToolkitInstaller-$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)")
     try { $locked = $lock.WaitOne(0) }
     catch [Threading.AbandonedMutexException] { $locked = $true }
     if (!$locked) { throw 'Another Media Toolkit installation is running.' }
@@ -213,14 +229,14 @@ try {
     if (Test-Path -LiteralPath $sourceBin -PathType Container) {
         Copy-Tree $sourceBin $bin @('/XF','*.exe','*.dll')
     }
-    $dirs = @($sourceBin, (Join-Path $source 'hosts\music'), (Join-Path $source 'hosts\video'),
-              (Join-Path $destination 'runtime\bin'), (Join-Path $destination 'hosts\music'), (Join-Path $destination 'hosts\video'))
+    $dirs = @($sourceBin, (Join-Path $source 'hosts\music'), (Join-Path $source 'hosts\video'))
+    $fallback = @((Join-Path $destination 'runtime\bin'), (Join-Path $destination 'hosts\music'), (Join-Path $destination 'hosts\video'))
     foreach ($name in 'yt-dlp.exe','deno.exe') {
-        $tool = Find-Tool $name $dirs
+        $tool = Find-Tool $name $dirs $fallback
         if (!$tool) { throw "Missing $name. See README.md." }
         [IO.File]::Copy($tool, (Join-Path $bin $name), $true)
     }
-    $pair = Find-FFmpegPair $dirs
+    $pair = Find-FFmpegPair $dirs $fallback
     [IO.File]::Copy($pair.FFmpeg, (Join-Path $bin 'ffmpeg.exe'), $true)
     [IO.File]::Copy($pair.FFprobe, (Join-Path $bin 'ffprobe.exe'), $true)
     # Shared FFmpeg builds require companion DLLs from the same distribution.
@@ -234,12 +250,15 @@ try {
     }
     Check-Tool (Join-Path $bin 'yt-dlp.exe') '--version'
     Check-Tool (Join-Path $bin 'deno.exe') '--version'
-    Check-Tool (Join-Path $bin 'ffmpeg.exe') '-version'
-    Check-Tool (Join-Path $bin 'ffprobe.exe') '-version'
+    $ffmpegVersion = @(& (Join-Path $bin 'ffmpeg.exe') -version)
+    if ($LASTEXITCODE -ne 0 -or $ffmpegVersion[0] -notmatch '^ffmpeg version (\S+)') { throw 'FFmpeg validation failed.' }
+    $version = $Matches[1]
+    $ffprobeVersion = @(& (Join-Path $bin 'ffprobe.exe') -version)
+    if ($LASTEXITCODE -ne 0 -or $ffprobeVersion[0] -notmatch '^ffprobe version (\S+)' -or $Matches[1] -ne $version) { throw 'FFprobe validation failed or FFmpeg versions differ.' }
 
     $python = Find-Python $stage $destination
-    $checkCode = 'import pathlib,sys; p=pathlib.Path(sys.argv[1]); files=list(p.rglob("*.py")); assert files; [compile(f.read_bytes(), str(f), "exec") for f in files]; sys.path.insert(0,str(p)); import native,runtime_paths,paths'
-    & $python.Path -I -c $checkCode (Join-Path $stage 'hosts')
+    $checkCode = "import pathlib,sys; p=pathlib.Path(sys.argv[1]); files=list(p.rglob('*.py')); assert files; [compile(f.read_bytes(), str(f), 'exec') for f in files]; sys.path.insert(0,str(p)); import native,runtime_paths,paths"
+    & ($python.Path) -I -c $checkCode (Join-Path $stage 'hosts')
     if ($LASTEXITCODE -ne 0) { throw 'Host Python validation failed.' }
 
     $registrations = @()

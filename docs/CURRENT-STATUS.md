@@ -22,7 +22,7 @@
 
 - 별도 스테이징 디렉터리에서 의존성 실행 및 Python 호스트 구문 검증 후 기존 설치를 백업하고 교체하는 방식으로 변경. Python 3.12 이상(Python 3) 탐색, 공용 실행 파일 및 동일 FFmpeg/FFprobe 배포 폴더의 DLL 복사, 기존 번들 입력 호환, 레지스트리 기본값 복구 로직 및 `-ValidateOnly` 옵션 작성.
 - 설치 CMD pause, 확장 ID, 호스트 이름 및 레지스트리 위치, UI, 다운로드 경로는 유지한다. 이전 설치 백업은 자동 제거하지 않는다. 처리 가능한 설치 예외에서 복구를 시도하며 강제 종료·전원 차단 후 자동 복구는 구현하지 않았다.
-- PowerShell 구문·폴더 교체 모의 테스트 스크립트 작성. Windows PowerShell 실행 환경이 없어 실행하지 않았다. 설치기 및 DLL/WinGet 경로, 레지스트리, Windows 실기 검증 전에는 완료로 간주하지 않는다.
+- PowerShell 5.1의 Python 인자 인용을 고려하여 Python 검사 코드 내부에 작은따옴표를 사용한다. FFmpeg/FFprobe 실행 버전 일치 확인 및 PATH 우선 탐색(기존 설치는 fallback)을 추가했다. PowerShell 구문·폴더 교체·도구 탐색 모의 테스트 스크립트 작성. Windows PowerShell 실행 환경이 없어 실행하지 않았다. 설치기 및 DLL/WinGet 경로, 레지스트리, Windows 실기 검증 전에는 완료로 간주하지 않는다.
 
 ## 확정 개발 로드맵
 

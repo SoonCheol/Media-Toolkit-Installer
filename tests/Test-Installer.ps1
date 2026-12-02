@@ -42,4 +42,19 @@ try {
     Assert (!(Test-Path -LiteralPath $fresh)) 'Failed fresh installation should not be active'
     Assert (Test-Path -LiteralPath $stage2) 'Fresh staging directory lost'
     Write-Host 'PASS: failed fresh installation'
+
+    $pairDir = Join-Path $root 'pair'
+    New-Item -ItemType Directory -Path $pairDir | Out-Null
+    [IO.File]::WriteAllText((Join-Path $pairDir 'ffmpeg.exe'),'mock')
+    [IO.File]::WriteAllText((Join-Path $pairDir 'ffprobe.exe'),'mock')
+    $pair = Find-FFmpegPair @($pairDir)
+    Assert ($pair.Directory -eq $pairDir) 'Matching FFmpeg pair not found'
+    Assert ((Find-Tool 'ffmpeg.exe' @($pairDir)) -eq $pair.FFmpeg) 'Bundled executable not found'
+    Write-Host 'PASS: runtime pair resolution'
+    $python = Find-Executable 'python.exe'
+    if ($python) {
+        $verified = Probe-Python $python
+        Assert ($null -ne $verified) 'Python probe failed; CI requires Python 3.12+'
+        Write-Host 'PASS: Python version/path probe'
+    }
 } finally { Remove-Item -LiteralPath $root -Recurse -Force }
