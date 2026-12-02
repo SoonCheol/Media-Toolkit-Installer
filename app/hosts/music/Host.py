@@ -4,11 +4,12 @@ import re
 import subprocess
 import sys
 import tempfile
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs
 
 BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE.parent))
 from paths import download_root, playlist_folder, publish, safe_name
+from native import read_message, write_message, youtube_url, valid_video_id, validate_titles, validate_tracks
 
 OUTPUT = download_root("Audio")
 FORMATS = {
@@ -28,18 +29,18 @@ def seconds(value):
     return total
 
 
-def valid_video_id(value):
-    return isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]{11}", value) is not None
-
-
 def prepare(message):
-    url = message["url"]
-    parsed = urlsplit(url)
-    if parsed.scheme != "https" or parsed.hostname not in {"www.youtube.com", "youtube.com", "music.youtube.com", "youtu.be"}:
-        raise ValueError("Expected an HTTPS YouTube URL")
+    parsed = youtube_url(message.get("url"), {"www.youtube.com", "youtube.com", "music.youtube.com", "youtu.be"})
+    url = parsed.geturl()
     quality = message.get("quality", "mp3-320")
-    if quality not in FORMATS:
+    if not isinstance(quality, str) or quality not in FORMATS:
         raise ValueError("Invalid audio format")
+    for field in ("cover", "playlist", "listOnly", "split"):
+        if field in message and not isinstance(message[field], bool):
+            raise ValueError(f"Invalid {field} flag")
+    for field in ("title", "playlistTitle"):
+        if message.get(field) is not None and not isinstance(message[field], str):
+            raise ValueError(f"Invalid {field}")
     job = {"url": url, "quality": quality, "cover": message.get("cover") is True}
     if message.get("playlist"):
         playlist_id = parse_qs(parsed.query).get("list", [""])[0]
@@ -48,7 +49,7 @@ def prepare(message):
         job.update(url=f"https://www.youtube.com/playlist?list={playlist_id}", playlist=playlist_id,
                    title=message.get("playlistTitle"), selectedIds=message.get("selectedIds"))
         return job
-    tracks = [(seconds(time), safe_name(name)) for time, name in message.get("tracks", [])]
+    tracks = [(seconds(time), safe_name(name)) for time, name in validate_tracks(message.get("tracks", []))]
     split = message.get("split", bool(tracks))
     if split and (not tracks or any(a[0] >= b[0] for a, b in zip(tracks, tracks[1:]))):
         raise ValueError("Track timestamps must be unique and in ascending order")
@@ -119,17 +120,12 @@ def extract(job):
 
 
 def respond(message):
-    data = json.dumps(message).encode("utf-8")
-    sys.stdout.buffer.write(len(data).to_bytes(4, "little") + data)
-    sys.stdout.buffer.flush()
+    write_message(message)
 
 
 def serve():
     try:
-        size = int.from_bytes(sys.stdin.buffer.read(4), "little")
-        if not 0 < size <= 1024 * 1024:
-            raise ValueError("Invalid native message size")
-        message = json.loads(sys.stdin.buffer.read(size))
+        message = read_message()
         job = prepare(message)
         if job.get("playlist") and message.get("listOnly"):
             result = subprocess.run([
@@ -148,7 +144,7 @@ def serve():
             ids = job["selectedIds"]
             if not isinstance(ids, list) or not ids or not all(map(valid_video_id, ids)):
                 raise ValueError("Select at least one valid playlist video")
-            job["titles"] = message.get("titles") or {}
+            job["titles"] = validate_titles(message.get("titles", {}))
             folder = playlist_folder(OUTPUT, job["title"], job["playlist"])
         else:
             folder = OUTPUT / job["title"] if job["tracks"] else OUTPUT
@@ -163,7 +159,7 @@ def serve():
             raise
         respond({"status": "ok", "count": len(job.get("tracks") or job.get("selectedIds") or [None]), "folder": str(folder)})
     except Exception as error:
-        respond({"status": "error", "error": str(error)})
+        respond({"status": "error", "error": str(error)[:2000]})
 
 
 if __name__ == "__main__":

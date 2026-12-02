@@ -2,6 +2,14 @@
 
 최초 등록 확인일: 2026-11-25 (Asia/Seoul)
 
+## 2026-12-02 01단계: Native Messaging 안정성
+
+- Music/Video의 프레임 입출력과 URL·영상 ID 검증을 `app/hosts/native.py`에 공통화했다. 기존 응답 필드, 호스트 이름, 확장 ID, 설치 경로는 유지한다.
+- 양쪽 수신 및 응답의 1 MiB 제한, 불완전한 프레임, JSON 객체 검사, 제목·트랙·옵션 타입 검증을 추가했다. Music/Video의 기존 URL 지원 대상 차이는 03단계에서 검토한다.
+- Video의 새 진단 로그에는 URL·전체 요청·명령 인자를 기록하지 않고, 256 KiB 순환 로그(백업 1개)를 사용한다. 기존 로그는 임의 삭제하지 않는다.
+- `python -m unittest discover -s tests -v`로 공용 모듈 회귀 테스트를 실행할 수 있다. 실제 Windows Native Messaging 및 브라우저 다운로드 통합 테스트는 별도 필요하다.
+- 이후 작업: 02 설치기·공용 런타임, 03 다운로드·타임라인, 04 UI, 05 성능, 06 정리, 07 통합 검증.
+
 ## 2026-12-02 설치기 변경
 
 - Chrome 및 Whale 설치 감지와 각 브라우저의 현재 사용자 Native Messaging 등록을 추가했다. 기존 확장 ID 및 Music/Video 호스트 이름은 유지한다.
