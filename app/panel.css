@@ -11,10 +11,6 @@ html { overflow: auto; }
 .inline-playlist-rows label { display:flex; gap:8px; align-items:flex-start; padding:7px 9px; border-bottom:1px solid #eee8f6; overflow-wrap:anywhere; }
 .inline-playlist-rows input { flex:none; accent-color:#7044e7; }
 
-.video-panel { margin:0; padding:14px; background:#fff; color:#261c3e; }
-.video-panel > h3 { text-align:left; padding:10px; border-radius:8px; background:#f3ecff; }
-.video-panel #singleBtn { background:#7044e7; }
-.video-panel #playlistBtn { background:#f1ebfa; color:#4e346e; }
 
 .feature-icon { width:34px; height:34px; flex:0 0 34px; }
 #status:not(:empty) { margin:8px 16px; overflow-wrap:anywhere; white-space:pre-wrap; }
