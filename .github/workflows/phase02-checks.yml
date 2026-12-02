@@ -1,0 +1,52 @@
+name: Phase 02 installer candidate checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/phase02-checks.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      CANDIDATE: d0370fd924f39fc160c05692563cad775af1f187
+    steps:
+      - name: Download exact source archive (no checkout)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = Join-Path $env:RUNNER_TEMP 'media-toolkit-candidate.zip'
+          $out = Join-Path $env:RUNNER_TEMP 'media-toolkit-candidate'
+          Invoke-WebRequest -UseBasicParsing -Uri "https://codeload.github.com/SoonCheol/Media-Toolkit-Installer/zip/$env:CANDIDATE" -OutFile $archive
+          Expand-Archive -LiteralPath $archive -DestinationPath $out
+          $root = Get-ChildItem -LiteralPath $out -Directory | Select-Object -First 1
+          if (!$root -or !(Test-Path -LiteralPath (Join-Path $root.FullName 'Install.ps1'))) { throw 'Source archive missing' }
+          "MT_ROOT=$($root.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Python 3.12 regression tests
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location -LiteralPath $env:MT_ROOT
+          $python = & py -3.12 -c 'import sys; print(sys.executable)'
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $python -PathType Leaf)) { throw 'Python 3.12 unavailable' }
+          "MT_PYTHON=$python" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          & $python -m unittest discover -s tests -v
+          if ($LASTEXITCODE -ne 0) { throw 'Python regression test failed' }
+      - name: Windows PowerShell 5.1 parser and isolated transaction tests
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PATH = (Split-Path -Parent $env:MT_PYTHON) + ';' + $env:PATH
+          & (Join-Path $env:MT_ROOT 'tests/Test-Installer.ps1')
+      - name: PowerShell 7 parser and isolated transaction tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PATH = (Split-Path -Parent $env:MT_PYTHON) + ';' + $env:PATH
+          & (Join-Path $env:MT_ROOT 'tests/Test-Installer.ps1')
