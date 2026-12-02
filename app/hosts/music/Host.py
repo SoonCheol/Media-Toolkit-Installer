@@ -10,6 +10,7 @@ BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE.parent))
 from paths import download_root, playlist_folder, publish, safe_name
 from runtime_paths import media_bin
+from media_info import audio_duration, validate_boundaries
 from native import read_message, write_message, youtube_url, valid_video_id, validate_titles, validate_tracks
 
 BIN = media_bin(BASE)
@@ -86,6 +87,8 @@ def extract_audio(job, url, folder, prefix=""):
         if art and not cover.is_file():
             print("Thumbnail unavailable; saving without cover art.", flush=True)
         tracks = job.get("tracks") or [(0, job["title"])]
+        if job.get("tracks"):
+            validate_boundaries(tracks, audio_duration(source, BIN / "ffprobe.exe"))
         outputs = []
         for index, (start, name) in enumerate(tracks):
             number = f"{index + 1:02}. " if job.get("tracks") else prefix

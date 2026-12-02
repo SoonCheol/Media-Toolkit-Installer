@@ -1,0 +1,31 @@
+"""Probe actual audio duration and reject invalid split boundaries."""
+import json
+import math
+import subprocess
+
+
+def audio_duration(source, ffprobe):
+    result = subprocess.run([
+        str(ffprobe), "-v", "error", "-select_streams", "a:0",
+        "-show_entries", "stream=duration:format=duration", "-of", "json", str(source),
+    ], capture_output=True, encoding="utf-8", errors="replace", check=True, timeout=30)
+    info = json.loads(result.stdout)
+    streams = info.get("streams") or []
+    if not streams:
+        raise ValueError("Downloaded source has no audio stream")
+    for value in (streams[0].get("duration"), (info.get("format") or {}).get("duration")):
+        try:
+            duration = float(value)
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(duration) and duration > 0:
+            return duration
+    raise ValueError("Cannot determine source audio duration; cannot split safely")
+
+
+def validate_boundaries(tracks, duration):
+    previous = -1
+    for start, _ in tracks:
+        if type(start) is not int or start <= previous or start < 0 or start >= duration:
+            raise ValueError(f"Invalid track boundary: {start}s (source duration {duration:.3f}s)")
+        previous = start
