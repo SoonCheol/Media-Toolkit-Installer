@@ -15,7 +15,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     env:
-      CANDIDATE: 43ee98b33e9df3b367d9144b0378b59761963a3e
+      CANDIDATE: fb5fc4dc408cf1aa1bc3d5c9a93b4b9c0be80b91
     steps:
       - name: Download exact source archive (no checkout)
         shell: powershell
@@ -117,3 +117,22 @@ jobs:
           Set-Location -LiteralPath $env:MT_ROOT
           & $env:MT_PYTHON tests/check_popup_browser.py
           if ($LASTEXITCODE -ne 0) { throw 'Chrome popup test failed' }
+      - name: Download Chrome for Testing and verify actual extension native messaging
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $release = Invoke-RestMethod -Uri 'https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json'
+          $asset = @($release.channels.Stable.downloads.chrome | Where-Object {$_.platform -eq 'win64'})
+          if ($asset.Count -ne 1) { throw 'Chrome for Testing asset not found' }
+          $zip = Join-Path $env:RUNNER_TEMP 'mt-chrome.zip'
+          & curl.exe --fail --location --silent --show-error --retry 2 $asset[0].url --output $zip
+          if ($LASTEXITCODE -ne 0) { throw 'Chrome for Testing download failed' }
+          $dir = Join-Path $env:RUNNER_TEMP 'mt-chrome'
+          Expand-Archive -LiteralPath $zip -DestinationPath $dir
+          $env:MT_CHROME_TEST = Join-Path $dir 'chrome-win64\chrome.exe'
+          Write-Host "Chrome for Testing version: $($release.channels.Stable.version)"
+          Set-Location -LiteralPath $env:MT_ROOT
+          & node --check tests/check_extension_runtime.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Extension test syntax failed' }
+          & $env:MT_PYTHON tests/check_extension_runtime.py
+          if ($LASTEXITCODE -ne 0) { throw 'Actual extension native messaging failed' }
