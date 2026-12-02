@@ -9,7 +9,10 @@ from urllib.parse import parse_qs
 BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE.parent))
 from paths import download_root, playlist_folder, publish, safe_name
+from runtime_paths import media_bin
 from native import read_message, write_message, youtube_url, valid_video_id, validate_titles, validate_tracks
+
+BIN = media_bin(BASE)
 
 OUTPUT = download_root("Audio")
 FORMATS = {
@@ -70,7 +73,7 @@ def extract_audio(job, url, folder, prefix=""):
     with tempfile.TemporaryDirectory(prefix=".media-toolkit-", dir=folder) as directory:
         work = Path(directory)
         art = job["cover"] and extension == "mp3"
-        args = [str(BASE / "yt-dlp.exe"), "--no-playlist", "--ffmpeg-location", str(BASE),
+        args = [str(BIN / "yt-dlp.exe"), "--no-playlist", "--ffmpeg-location", str(BIN),
                 "--no-simulate", "--progress", "-f", "bestaudio/best", "--print-to-file", "after_move:filepath", str(work / "source.txt"),
                 "-o", str(work / "source.%(ext)s")]
         if art:
@@ -87,7 +90,7 @@ def extract_audio(job, url, folder, prefix=""):
         for index, (start, name) in enumerate(tracks):
             number = f"{index + 1:02}. " if job.get("tracks") else prefix
             output = work / f"{number}{name}.{extension}"
-            ffmpeg = [str(BASE / "ffmpeg.exe"), "-nostdin", "-ss", str(start), "-i", str(source)]
+            ffmpeg = [str(BIN / "ffmpeg.exe"), "-nostdin", "-ss", str(start), "-i", str(source)]
             if art and cover.is_file():
                 ffmpeg += ["-i", str(cover), "-map", "0:a:0", "-map", "1:v:0", "-c:v", "mjpeg", "-disposition:v", "attached_pic"]
             else:
@@ -129,7 +132,7 @@ def serve():
         job = prepare(message)
         if job.get("playlist") and message.get("listOnly"):
             result = subprocess.run([
-                str(BASE / "yt-dlp.exe"), "--flat-playlist", "--dump-single-json", "--encoding", "utf-8", "--", job["url"],
+                str(BIN / "yt-dlp.exe"), "--flat-playlist", "--dump-single-json", "--encoding", "utf-8", "--", job["url"],
             ], capture_output=True, encoding="utf-8", errors="replace", timeout=90, check=True)
             data = json.loads(result.stdout)
             entries = [

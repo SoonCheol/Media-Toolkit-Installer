@@ -5,6 +5,9 @@ from pathlib import Path
 BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE.parent))
 from paths import download_root
+from runtime_paths import media_bin
+
+BIN = media_bin(BASE)
 
 
 def download(urls, quality, output):
@@ -12,7 +15,7 @@ def download(urls, quality, output):
     limit = "" if quality == "best" else f"[height<={quality}]"
     formats = f"bv*[vcodec^=avc][ext=mp4]{limit}+ba[ext=m4a]/b[ext=mp4]{limit}/bv*{limit}+ba/b{limit}"
     return subprocess.run([
-        str(BASE / "yt-dlp.exe"), "--no-playlist", "--no-overwrites", "--progress", "--ffmpeg-location", str(BASE),
+        str(BIN / "yt-dlp.exe"), "--no-playlist", "--no-overwrites", "--progress", "--ffmpeg-location", str(BIN),
         "-P", str(output), "-f", formats, "-S", "res,ext:mp4:m4a,vcodec:avc",
         "--merge-output-format", "mp4", "-o", "%(title)s [%(id)s].%(ext)s", "--", *urls,
     ], cwd=BASE).returncode

@@ -8,7 +8,10 @@ from urllib.parse import parse_qs
 BASE = Path(__file__).parent.resolve()
 sys.path.insert(0, str(BASE.parent))
 from paths import download_root, playlist_folder
+from runtime_paths import media_bin
 from native import read_message, write_message, youtube_url, valid_video_id
+
+BIN = media_bin(BASE)
 
 OUTPUT = download_root("Video")
 LOG = BASE / "temp" / "host.log"
@@ -52,7 +55,7 @@ def main():
                 raise ValueError("Invalid playlist ID")
         if qtype == "list":
             result = subprocess.run([
-                str(BASE / "yt-dlp.exe"), "--flat-playlist", "--dump-single-json",
+                str(BIN / "yt-dlp.exe"), "--flat-playlist", "--dump-single-json",
                 "--encoding", "utf-8", "--", f"https://www.youtube.com/playlist?list={playlist_id}",
             ], capture_output=True, encoding="utf-8", errors="replace", timeout=90, check=True)
             data = json.loads(result.stdout)
