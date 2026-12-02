@@ -1,4 +1,4 @@
-param([switch]$ValidateOnly)
+param([switch]$ValidateOnly, [switch]$NoBrowserLaunch)
 $ErrorActionPreference = 'Stop'
 
 function Find-Executable([string]$Name) {
@@ -322,7 +322,8 @@ try {
     Write-Host "Files and native hosts installed: $destination"
     foreach ($browser in $detected) {
         try {
-            if ($browser.Name -eq 'Whale') {
+            if ($NoBrowserLaunch) { }
+            elseif ($browser.Name -eq 'Whale') {
                 Start-Process -FilePath $browser.Exe -WindowStyle Hidden -ArgumentList @("--load-extension=""$destination""", $browser.Page)
             } else {
                 Start-Process -FilePath $browser.Exe -ArgumentList $browser.Page
