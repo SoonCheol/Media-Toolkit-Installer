@@ -66,6 +66,7 @@ def main():
             send({"status": "success", "entries": entries, "playlistTitle": data.get("title")})
             return
         if qtype == "selected":
+            url = parsed["playlistUrl"]
             ids = msg.get("selectedIds")
             if not isinstance(ids, list) or not ids or not all(map(valid_video_id, ids)):
                 raise ValueError("Select at least one valid video")

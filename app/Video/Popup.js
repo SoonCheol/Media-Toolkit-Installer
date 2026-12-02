@@ -13,7 +13,7 @@ async function sendDownloadRequest(type) {
       return; 
     }
     const media = parseMediaUrl(tab.url);
-    if (!media?.videoId) { 
+    if (!media?.videoId) {
       statusDiv.innerText = 'Works only on YouTube'; 
       return; 
     }
