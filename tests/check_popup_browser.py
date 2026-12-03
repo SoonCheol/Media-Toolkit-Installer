@@ -49,6 +49,14 @@ async function verify() {
     assert(!video.getElementById('playlistBtn').disabled, 'Video playlist disabled');
     assert(!link.getElementById('copy-url-btn').disabled, 'Link copy disabled');
     assert(musicFrame.contentWindow.getComputedStyle(music.body).overflowY !== 'hidden', 'Popup body clips content');
+    assert(shell.defaultView.getComputedStyle(shell.documentElement).overflowY === 'hidden', 'Outer popup scrollbar not disabled');
+    assert(shell.body.scrollHeight <= shell.body.clientHeight, 'Outer popup content overflows');
+    for (const frame of [musicFrame, videoFrame, linkFrame]) {
+      const doc = frame.contentDocument;
+      const win = frame.contentWindow;
+      assert(win.getComputedStyle(doc.documentElement).scrollbarWidth === 'none', frame.title + ' panel scrollbar visible');
+    }
+    assert(musicFrame.contentWindow.getComputedStyle(music.getElementById('timelineInput')).scrollbarWidth === 'none', 'Timeline scrollbar visible');
     const footer = music.querySelector('.footer');
     const extra = music.createElement('div');
     extra.style.height = '350px';
@@ -67,7 +75,7 @@ async function verify() {
     await musicFrame.contentWindow.loadVideoInfo();
     assert(music.getElementById('extractCurrent').disabled, 'Non-YouTube download enabled');
     assert(music.getElementById('extractPlaylist').disabled, 'Non-YouTube playlist enabled');
-    result.textContent = 'PASS: popup URL controls, tabs, footer scrolling and top-level close';
+    result.textContent = 'PASS: popup URL controls, tabs, hidden scrollbars, footer scrolling and top-level close';
   } catch (e) { result.textContent = 'FAIL: ' + e.message; }
 }
 </script>
