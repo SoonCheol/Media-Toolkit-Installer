@@ -15,7 +15,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     env:
-      CANDIDATE: f8caee891d89c886a6f23b5a30df2e3503d68006
+      CANDIDATE: fcce8b4f2c453367c5359a5740a436f1bd0be8f5
     steps:
       - name: Download exact source archive (no checkout)
         shell: powershell
@@ -145,7 +145,7 @@ jobs:
           $archive = Join-Path $env:RUNNER_TEMP 'media-toolkit-candidate.zip'
           & $env:MT_PYTHON tests/build_source_package.py $archive $out $env:CANDIDATE
           if ($LASTEXITCODE -ne 0) { throw 'Package build failed' }
-          $zip = Join-Path $out 'Media-Toolkit-1.0.5-Beta-source.zip'
+          $zip = Join-Path $out 'Media-Toolkit-1.0.6-Beta-source.zip'
           $expanded = Join-Path $env:RUNNER_TEMP 'mt-beta-expanded'
           Expand-Archive -LiteralPath $zip -DestinationPath $expanded
           $manifest = Join-Path $env:LOCALAPPDATA 'MediaToolkit\manifest.json'
@@ -158,9 +158,9 @@ jobs:
       - name: Upload verified Beta source installer and checksum
         uses: actions/upload-artifact@v7
         with:
-          name: Media-Toolkit-1.0.5-Beta
+          name: Media-Toolkit-1.0.6-Beta
           path: |
-            ${{ env.MT_PACKAGE }}\Media-Toolkit-1.0.5-Beta-source.zip
+            ${{ env.MT_PACKAGE }}\Media-Toolkit-1.0.6-Beta-source.zip
             ${{ env.MT_PACKAGE }}\SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
