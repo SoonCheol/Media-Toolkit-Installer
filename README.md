@@ -1,6 +1,6 @@
 # Media Toolkit Installer
 
-**1.0.4 Beta** — 사용자 PC 실기 시험용 후보. 정식 배포 완료를 의미하지 않습니다. 소스 설치 ZIP은 Python·yt-dlp·FFmpeg·Deno를 포함하지 않으며 기존 설치 또는 시스템 도구를 활용합니다. [실기 검증 목록](docs/TEST-CHECKLIST.md)을 참고하세요.
+**1.0.5 Beta** — 사용자 PC 실기 시험용 후보. 정식 배포 완료를 의미하지 않습니다. 소스 설치 ZIP은 Python·yt-dlp·FFmpeg·Deno를 포함하지 않으며 기존 설치 또는 시스템 도구를 활용합니다. [실기 검증 목록](docs/TEST-CHECKLIST.md)을 참고하세요.
 
 Naver Whale용으로 제작된 Media Toolkit 확장 프로그램의 설치 저장소입니다. 현재 설치기는 Google Chrome, Naver Whale 및 Microsoft Edge를 대상으로 합니다. Music, Video, Link 화면과 Music/Video Native Messaging 호스트를 포함합니다. 이 저장소는 기존 확장 ID와 정상 기능을 보존하면서 단계별 개발과 검증을 수행합니다.
 
@@ -35,3 +35,7 @@ winget install --id DenoLand.Deno -e
 설치하지 않고 준비 단계만 시험하려면 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -ValidateOnly`를 사용합니다. `-ValidateOnly`는 WinGet 설치도 수행하지 않습니다. `-NoDependencyInstall`은 실제 설치 시 외부 도구 자동 설치를 비활성화합니다. 실제 설치 전 모든 브라우저와 다운로드 작업을 종료하세요. 브라우저별 선택 설치도 공용 파일은 함께 업데이트합니다. 이전에 설치된 다른 브라우저의 레지스트리와 프로필을 삭제하지 않습니다.
 
 현재 확인한 상태와 제외 범위는 [CURRENT-STATUS.md](docs/CURRENT-STATUS.md)를 참고하세요. 확장 ID 및 정상 UI, 다운로드 저장 경로를 유지합니다.
+
+## 브라우저 등록 복구
+
+`Install-Media-Toolkit.cmd Chrome -Repair` 또는 `Install-Media-Toolkit.cmd Edge -Repair`를 사용하면 기존 등록 기록이 있어도 해당 브라우저의 확장 관리 화면을 엽니다. 등록 기록은 실제 로드 증명이 아니며, 최초 로드는 브라우저가 요구하는 사용자 승인 절차를 따릅니다. 등록 경로가 다른 경우 기존 확장을 유지하고 사용자 확인을 요청합니다. 공용 파일 설치와 브라우저 확장 등록 상태를 별도로 표시합니다.

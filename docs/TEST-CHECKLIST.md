@@ -1,4 +1,4 @@
-# Media Toolkit 1.0.4 Beta 실기 검증
+# Media Toolkit 1.0.5 Beta 실기 검증
 
 Windows CI 자동 검증과 사용자 PC의 실제 기능 확인을 구분한다. 정식 배포 전에 다음 항목을 확인한다.
 

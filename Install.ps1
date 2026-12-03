@@ -1,8 +1,9 @@
-param(
+﻿param(
     [Parameter(Position=0)][ValidateSet('All','Chrome','Whale','Edge')][Alias('Browser')][string]$TargetBrowser = 'All',
     [switch]$ValidateOnly,
     [switch]$NoBrowserLaunch,
-    [switch]$NoDependencyInstall
+    [switch]$NoDependencyInstall,
+    [switch]$Repair
 )
 $ErrorActionPreference = 'Stop'
 
@@ -18,11 +19,11 @@ function Resolve-Executable([string]$Path) {
         $item = Get-Item -LiteralPath $Path -Force
         if ($item.LinkType -ne 'SymbolicLink') { return $item.FullName }
         $target = @($item.Target)[0]
-        if (!$target) { throw "Cannot resolve executable link: $Path" }
+        if (!$target) { throw "실행 파일 링크를 확인할 수 없습니다: $Path" }
         if (![IO.Path]::IsPathRooted($target)) { $target = Join-Path $item.DirectoryName $target }
         $Path = $target
     }
-    throw "Too many executable links: $Path"
+    throw "실행 파일 링크가 너무 많습니다: $Path"
 }
 
 
@@ -33,38 +34,61 @@ function Refresh-ToolPath {
 }
 
 function Install-Dependency([string]$Package, [bool]$Allowed) {
-    if (!$Allowed) { throw "Missing dependency $Package. Automatic installation disabled; see README.md." }
+    if (!$Allowed) { throw "필수 도구 $Package 누락. 자동 설치가 비활성화되었습니다. README.md 참고." }
     $winget = Find-Executable 'winget.exe'
-    if (!$winget) { throw "WinGet unavailable. Install Microsoft App Installer, or install $Package manually." }
-    Write-Host "Installing missing dependency: $Package (WinGet)"
+    if (!$winget) { throw "WinGet을 사용할 수 없습니다. Microsoft 앱 설치 관리자 또는 $Package 를 직접 설치하세요." }
+    Write-Host "[설치] 누락된 필수 도구: $Package (WinGet)"
     & $winget install --id $Package --exact --source winget --no-upgrade | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw "WinGet failed for $Package ($LASTEXITCODE). No Media Toolkit files have been replaced." }
+    if ($LASTEXITCODE -ne 0) { throw "$Package 설치 실패 ($LASTEXITCODE). 기존 Media Toolkit 파일은 변경하지 않았습니다." }
     Refresh-ToolPath
 }
 
+function Normalize-ExtensionPath([string]$Path, [string]$Profile) {
+    if ([string]::IsNullOrWhiteSpace($Path)) { return }
+    try {
+        if (![IO.Path]::IsPathRooted($Path)) { $Path = Join-Path (Join-Path $Profile 'Extensions') $Path }
+        return [IO.Path]::GetFullPath($Path).TrimEnd('\','/')
+    } catch { return }
+}
+
 function Get-ProfileExtensionState([string]$Profile, [string]$Id) {
-    # Read only the extension settings entry. Never write or log browser preferences.
-    $found = $false
+    # Preferences are evidence of registration only, never proof of active loading.
+    $entries = @()
     $uncertain = $false
-    $location = $null
     foreach ($name in 'Secure Preferences','Preferences') {
         $file = Join-Path $Profile $name
         if (!(Test-Path -LiteralPath $file -PathType Leaf)) { continue }
         try {
             $json = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json
+            if (@($json.extensions.external_uninstalls) -contains $Id) { return @{ State='Missing'; Path=$null } }
             $settings = $json.extensions.settings
             $entry = if ($settings) { $settings.PSObject.Properties[$Id] }
-            if ($entry -and $null -ne $entry.Value) {
-                $found = $true
-                if ($entry.Value.path) { $location = [string]$entry.Value.path }
-            }
+            if ($entry -and $null -ne $entry.Value) { $entries += $entry.Value }
         } catch { $uncertain = $true }
     }
-    if ($found) {
-        return @{ State='Registered'; Path=$location }
+    $paths = @()
+    foreach ($entry in $entries) {
+        $path = Normalize-ExtensionPath $entry.path $Profile
+        # A path-only residual entry is not an installed extension record.
+        if (!$path -or $entry.location -notin @(4,8) -or
+            ($null -ne $entry.state -and $entry.state -ne 1) -or
+            @($entry.disable_reasons | Where-Object { $_ }).Count -gt 0) {
+            $uncertain = $true
+            continue
+        }
+        try {
+            $m = Get-Content -LiteralPath (Join-Path $path 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+            $sha = [Security.Cryptography.SHA256]::Create()
+            try { $hash = $sha.ComputeHash([Convert]::FromBase64String($m.key)) } finally { $sha.Dispose() }
+            $actual = -join ($hash[0..15] | ForEach-Object { [char](97 + ($_ -shr 4)); [char](97 + ($_ -band 15)) })
+            if ($actual -ne $Id) { $uncertain = $true; continue }
+            $paths += $path
+        } catch { $uncertain = $true }
     }
-    if ($uncertain -or (Test-Path -LiteralPath (Join-Path $Profile "Extensions\$Id"))) {
-        return @{ State='Unknown'; Path=$null }
+    $paths = @($paths | Select-Object -Unique)
+    if (!$uncertain -and $paths.Count -eq 1) { return @{ State='Registered'; Path=$paths[0] } }
+    if ($entries.Count -or $uncertain -or (Test-Path -LiteralPath (Join-Path $Profile "Extensions\$Id"))) {
+        return @{ State='Unknown'; Path=($paths | Select-Object -First 1) }
     }
     return @{ State='Missing'; Path=$null }
 }
@@ -100,7 +124,7 @@ function Get-BrowserTargets([string]$Local, [string[]]$Roots, [string]$Selection
         $exe = $Roots | ForEach-Object { Join-Path $_ $item.Relative } |
             Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
         if (!$exe) {
-            Write-Host "$($item.Name): browser not installed; skipped."
+            Write-Host "[건너뜀] $($item.Name) 브라우저 미설치"
             continue
         }
         $item.Exe = $exe
@@ -111,12 +135,12 @@ function Get-BrowserTargets([string]$Local, [string[]]$Roots, [string]$Selection
 
 function Copy-Tree([string]$From, [string]$To, [string[]]$Extra = @()) {
     & robocopy.exe $From $To /E /XJ /R:1 /W:1 /NFL /NDL /NJH /NJS /NP @Extra | Out-Null
-    if ($LASTEXITCODE -ge 8) { throw "Copy failed: $From" }
+    if ($LASTEXITCODE -ge 8) { throw "복사 실패: $From" }
 }
 
 function Check-Tool([string]$Path, [string]$Argument) {
     & $Path $Argument | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "Could not run $Path ($LASTEXITCODE)" }
+    if ($LASTEXITCODE -ne 0) { throw "실행 실패: $Path ($LASTEXITCODE)" }
 }
 
 function Find-Tool([string]$Name, [string[]]$Directories, [string[]]$Fallback = @()) {
@@ -156,7 +180,7 @@ function Find-FFmpegPair([string[]]$Directories, [string[]]$Fallback = @()) {
             return @{ FFmpeg=$ffmpeg; FFprobe=$ffprobe; Directory=(Split-Path -Parent $ffmpeg) }
         }
     }
-    throw 'Missing matching FFmpeg and FFprobe. Install them from the same distribution.'
+    throw '동일 배포본의 FFmpeg와 FFprobe가 필요합니다.'
 }
 
 function Probe-Python([string]$Executable, [string[]]$Prefix = @()) {
@@ -182,7 +206,7 @@ function Find-Python([string]$Stage, [string]$Existing) {
         }
     }
     if (Test-Path -LiteralPath $bundled -PathType Leaf) {
-        if (!(Probe-Python $bundled)) { throw 'Bundled Python must be a working Python 3.12 or newer (Python 3).' }
+        if (!(Probe-Python $bundled)) { throw '번들 Python 3.12 이상이 정상 실행되어야 합니다.' }
         return @{ Path=$bundled; Command='%~dp0..\..\runtime\python\python.exe' }
     }
     $py = Find-Executable 'py.exe'
@@ -199,7 +223,7 @@ function Find-Python([string]$Stage, [string]$Existing) {
         $path = Probe-Python (Find-Executable $name)
         if ($path) { return @{ Path=$path; Command=$path.Replace('%','%%') } }
     }
-    throw 'A working Python 3.12 or newer (Python 3) is required. See README.md.'
+    throw '정상 실행되는 Python 3.12 이상이 필요합니다. README.md 참고.'
 }
 
 function Read-Registration([string]$Path) {
@@ -249,17 +273,17 @@ function Commit-Installation([string]$Stage, [string]$Destination, [string]$Back
         $recoveryErrors = @()
         if ($newMoved) {
             try { [IO.Directory]::Move($Destination, $Stage) }
-            catch { $recoveryErrors += "New installation could not be moved: $_" }
+            catch { $recoveryErrors += "새 설치 폴더 이동 실패: $_" }
         }
         if ($oldMoved) {
             try { [IO.Directory]::Move($Backup, $Destination) }
-            catch { $recoveryErrors += "Old installation could not be restored: $_" }
+            catch { $recoveryErrors += "이전 설치 복구 실패: $_" }
         }
         if ($registrationStarted) {
-            try { & $Restore } catch { $recoveryErrors += "Registry restoration failed: $_" }
+            try { & $Restore } catch { $recoveryErrors += "레지스트리 복구 실패: $_" }
         }
         if ($recoveryErrors.Count) {
-            throw "Installation failed: $failure. Recovery incomplete. Backup: $Backup ; Stage: $Stage ; $($recoveryErrors -join '; ')"
+            throw "설치 실패: $failure. 복구 미완료. 백업: $Backup ; 준비 폴더: $Stage ; $($recoveryErrors -join '; ')"
         }
         throw $failure
     }
@@ -277,7 +301,7 @@ try {
     $lock = [Threading.Mutex]::new($false, "Local\MediaToolkitInstaller-$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)")
     try { $locked = $lock.WaitOne(0) }
     catch [Threading.AbandonedMutexException] { $locked = $true }
-    if (!$locked) { throw 'Another Media Toolkit installation is running.' }
+    if (!$locked) { throw '다른 Media Toolkit 설치가 실행 중입니다.' }
     $token = [Guid]::NewGuid().ToString('N')
     $stage = Join-Path $local "MediaToolkit.stage.$token"
     $backup = Join-Path $local "MediaToolkit.backup.$token"
@@ -287,7 +311,7 @@ try {
     $roots = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $local) | Where-Object { $_ } | Select-Object -Unique
     $detected = @(Get-BrowserTargets $local $roots $TargetBrowser)
     if (!$detected.Count) {
-        Write-Host 'No selected supported browser installed; nothing to do.'
+        Write-Host '[건너뜀] 선택한 지원 브라우저가 설치되어 있지 않습니다.'
         exit 0
     }
 
@@ -296,7 +320,7 @@ try {
     try { $hash = $sha.ComputeHash([Convert]::FromBase64String($manifest.key)) } finally { $sha.Dispose() }
     $id = -join ($hash[0..15] | ForEach-Object { [char](97 + ($_ -shr 4)); [char](97 + ($_ -band 15)) })
     $expectedId = (Get-Content -LiteralPath (Join-Path $source 'extension-id.txt') -Raw).Trim()
-    if ($id -ne $expectedId) { throw 'Extension ID does not match manifest key.' }
+    if ($id -ne $expectedId) { throw '확장 ID와 manifest 공개키가 일치하지 않습니다.' }
 
     foreach ($target in $detected) {
         $target.Profiles = @(Get-BrowserProfiles $target.UserData $id)
@@ -319,13 +343,13 @@ try {
             Install-Dependency $package $allowDependencyInstall
             $tool = Find-Tool $name $dirs $fallback
         }
-        if (!$tool) { throw "Missing $name after dependency check. See README.md." }
-        Write-Host "Using $name"
+        if (!$tool) { throw "필수 도구 $name 을 찾지 못했습니다. README.md 참고." }
+        Write-Host "[정상] $name 사용"
         [IO.File]::Copy($tool, (Join-Path $bin $name), $true)
     }
     try { $pair = Find-FFmpegPair $dirs $fallback }
     catch {
-        if ($_.Exception.Message -ne 'Missing matching FFmpeg and FFprobe. Install them from the same distribution.') { throw }
+        if ($_.Exception.Message -ne '동일 배포본의 FFmpeg와 FFprobe가 필요합니다.') { throw }
         Install-Dependency 'Gyan.FFmpeg' $allowDependencyInstall
         $pair = Find-FFmpegPair $dirs $fallback
     }
@@ -343,20 +367,21 @@ try {
     Check-Tool (Join-Path $bin 'yt-dlp.exe') '--version'
     Check-Tool (Join-Path $bin 'deno.exe') '--version'
     $ffmpegVersion = @(& (Join-Path $bin 'ffmpeg.exe') -version)
-    if ($LASTEXITCODE -ne 0 -or $ffmpegVersion[0] -notmatch '^ffmpeg version (\S+)') { throw 'FFmpeg validation failed.' }
+    if ($LASTEXITCODE -ne 0 -or $ffmpegVersion[0] -notmatch '^ffmpeg version (\S+)') { throw 'FFmpeg 검증 실패.' }
     $version = $Matches[1]
     $ffprobeVersion = @(& (Join-Path $bin 'ffprobe.exe') -version)
-    if ($LASTEXITCODE -ne 0 -or $ffprobeVersion[0] -notmatch '^ffprobe version (\S+)' -or $Matches[1] -ne $version) { throw 'FFprobe validation failed or FFmpeg versions differ.' }
+    if ($LASTEXITCODE -ne 0 -or $ffprobeVersion[0] -notmatch '^ffprobe version (\S+)' -or $Matches[1] -ne $version) { throw 'FFprobe 검증 실패 또는 FFmpeg 버전 불일치.' }
 
     try { $python = Find-Python $stage $destination }
     catch {
-        if ($_.Exception.Message -ne 'A working Python 3.12 or newer (Python 3) is required. See README.md.') { throw }
+        if ($_.Exception.Message -ne '정상 실행되는 Python 3.12 이상이 필요합니다. README.md 참고.') { throw }
         Install-Dependency 'Python.Python.3.14' $allowDependencyInstall
         $python = Find-Python $stage $destination
     }
+    Write-Host '[정상] Python, FFmpeg, FFprobe 검증 완료'
     $checkCode = "import pathlib,sys; p=pathlib.Path(sys.argv[1]); files=list(p.rglob('*.py')); assert files; [compile(f.read_bytes(), str(f), 'exec') for f in files]; sys.path.insert(0,str(p)); import native,runtime_paths,paths"
     & ($python.Path) -I -c $checkCode (Join-Path $stage 'hosts')
-    if ($LASTEXITCODE -ne 0) { throw 'Host Python validation failed.' }
+    if ($LASTEXITCODE -ne 0) { throw '호스트 Python 검증 실패.' }
 
     $registrations = @()
     foreach ($feature in 'music','video') {
@@ -382,7 +407,7 @@ try {
         }
     }
     if ($ValidateOnly) {
-        Write-Host 'Staging validation completed. No installation or registration changed.'
+        Write-Host '[완료] 설치 준비 검증. 실제 설치 및 등록은 변경하지 않았습니다.'
         exit 0
     }
 
@@ -396,13 +421,13 @@ try {
         foreach ($registration in $registrations) {
             $previous = $snapshots[$registration.Path]
             if ($previous.HasDefault -and $previous.Kind -eq [Microsoft.Win32.RegistryValueKind]::String -and $previous.Value -eq $registration.Manifest) {
-                Write-Host "$($registration.Browser) / $($registration.Feature) : already registered; skipped"
+                Write-Host "[건너뜀] $($registration.Browser) / $($registration.Feature) 연결 호스트 등록 유지"
                 continue
             }
             $touched.Add($registration.Path)
             $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($registration.Path)
             try { $key.SetValue('', $registration.Manifest) } finally { $key.Dispose() }
-            Write-Host "$($registration.Browser) / $($registration.Feature) : registered"
+            Write-Host "[완료] $($registration.Browser) / $($registration.Feature) 연결 호스트 등록"
         }
     }
     $restore = {
@@ -418,50 +443,55 @@ try {
     Commit-Installation $stage $destination $backup $register $restore
     $preserveStage = $false
     if (Test-Path -LiteralPath $backup) {
-        Write-Host "Previous installation preserved: $backup"
+        Write-Host "[백업] 기존 설치 보존: $backup"
     }
 
-    Write-Host "Files and native hosts installed: $destination"
+    Write-Host "[완료] 공용 파일 및 연결 호스트 준비: $destination"
+    Write-Host "[버전] $($manifest.version_name)"
+    $pending = 0
     foreach ($target in $detected) {
         foreach ($profile in $target.Profiles) {
             $label = "$($target.Name) / $($profile.Name)"
-            if ($profile.State -eq 'Registered') {
-                Write-Host "$label : extension already registered; skip loading."
-                if ($profile.Path -and $profile.Path -ne $destination) {
-                    Write-Warning "$label : existing extension may use a different folder; verify on the extensions page."
-                } else {
-                    Write-Host "$label : reload existing extension to apply the shared update."
-                }
+            # Re-read after copying files; the previous snapshot may be stale.
+            $current = Get-ProfileExtensionState (Join-Path $target.UserData $profile.Name) $id
+            $same = $current.State -eq 'Registered' -and $current.Path -eq (Normalize-ExtensionPath $destination $target.UserData)
+            if ($same -and !$Repair) {
+                Write-Host "[건너뜀] $label : 동일 경로 등록 기록 확인. 실제 활성화는 브라우저에서 확인하세요."
+                Write-Host "[안내] $label : 기존 확장 새로고침으로 업데이트 적용"
                 continue
             }
-            if ($profile.State -eq 'Unknown') {
-                Write-Warning "$label : extension status unknown; check manually before loading."
+            $pending++
+            if ($current.State -eq 'Registered' -and !$same) {
+                Write-Host "[경로 변경 필요] $label : $($current.Path)"
+            } elseif ($current.State -eq 'Unknown') {
+                Write-Host "[확인 필요] $label : 등록 기록만으로 설치 여부를 판단할 수 없습니다."
             } else {
-                Write-Host "$label : extension not detected; manual first-time load required."
+                Write-Host "[등록 필요] $label : 확장 관리 화면에서 확인하세요."
             }
             if (!$NoBrowserLaunch) {
                 try {
-                    if ($target.Name -eq 'Whale' -and $profile.State -eq 'Missing') {
+                    if ($target.Name -eq 'Whale' -and $current.State -eq 'Missing') {
                         Start-Process -FilePath $target.Exe -ArgumentList @("--profile-directory=""$($profile.Name)""", "--load-extension=""$destination""", $target.Page)
                     } else {
                         Start-Process -FilePath $target.Exe -ArgumentList @("--profile-directory=""$($profile.Name)""", $target.Page)
                     }
-                } catch { Write-Warning "Open $($target.Page) manually." }
+                } catch { Write-Warning "$($target.Page) 주소를 직접 여세요." }
             }
-            Write-Host "$label : check extensions page; enable Developer mode and Load unpacked if missing."
+            Write-Host "[안내] $label : 확장 관리 화면에서 Media Toolkit을 확인하세요. 없으면 개발자 모드 > 압축 해제된 확장 로드에서 아래 폴더를 선택하세요."
         }
     }
-    Write-Host "Select: $destination"
-    Write-Host 'Browser extension loading is not confirmed by native host registration. Check the browser extensions page.'
+    Write-Host "[설치 폴더] $destination"
+    if ($pending) { Write-Host "[등록 확인 대기] $pending 개 프로필. 브라우저 확장 설치 완료를 의미하지 않습니다." }
+    else { Write-Host '[파일 설치 완료] 기존 등록 기록 확인. 브라우저에서 실제 실행 상태를 확인하세요.' }
     exit 0
 } catch {
     Write-Host $_ -ForegroundColor Red
-    if ($stage -and (Test-Path -LiteralPath $stage)) { Write-Host "Staging directory: $stage" }
-    if ($backup -and (Test-Path -LiteralPath $backup)) { Write-Host "Backup directory: $backup" }
+    if ($stage -and (Test-Path -LiteralPath $stage)) { Write-Host "준비 폴더: $stage" }
+    if ($backup -and (Test-Path -LiteralPath $backup)) { Write-Host "백업 폴더: $backup" }
     exit 1
 } finally {
     if (!$preserveStage -and $stage -and (Test-Path -LiteralPath $stage)) {
-        try { Remove-Item -LiteralPath $stage -Recurse -Force } catch { Write-Warning "Staging cleanup failed: $stage" }
+        try { Remove-Item -LiteralPath $stage -Recurse -Force } catch { Write-Warning "준비 폴더 정리 실패: $stage" }
     }
     if ($locked) { $lock.ReleaseMutex() }
     if ($lock) { $lock.Dispose() }

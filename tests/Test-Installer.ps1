@@ -65,8 +65,13 @@ try {
     $third = Join-Path $profileRoot 'Profile 2'
     New-Item -ItemType Directory -Path $default,$second,$third | Out-Null
     $id = 'eachehcgdlahklfcoakccolipldafmdi'
+    $extensionDir = Join-Path $root 'Extension'
+    New-Item -ItemType Directory -Path $extensionDir | Out-Null
+    Copy-Item -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'app\manifest.json') -Destination $extensionDir
     $prefs = Join-Path $default 'Secure Preferences'
-    [IO.File]::WriteAllText($prefs, ('{"extensions":{"settings":{"' + $id + '":{"path":"C:/MediaToolkit","state":0}}}}'))
+    $entry = @{ path=$extensionDir.Replace('\','/'); location=4 }
+    $data = @{ extensions=@{ settings=@{ $id=$entry } } }
+    [IO.File]::WriteAllText($prefs, ($data | ConvertTo-Json -Depth 8))
     $hash = (Get-FileHash -LiteralPath $prefs).Hash
     [IO.File]::WriteAllText((Join-Path $second 'Preferences'),'{"extensions":{"settings":{}}}')
     [IO.File]::WriteAllText((Join-Path $third 'Preferences'),'{invalid')
@@ -79,7 +84,23 @@ try {
     Assert ((Get-BrowserProfiles (Join-Path $root 'not-yet-created') $id).State -eq 'Missing') 'Fresh browser not detected'
     New-Item -ItemType Directory -Path (Join-Path $second "Extensions\$id") -Force | Out-Null
     Assert ((Get-ProfileExtensionState $second $id).State -eq 'Unknown') 'Orphan extension folder treated as installed'
-    Write-Host 'PASS: registered/missing/unknown profiles; settings preserved'
+    Assert ((Get-ProfileExtensionState $default $id).Path -eq $extensionDir) 'Path normalization failed'
+    $entry.Remove('location')
+    [IO.File]::WriteAllText($prefs, ($data | ConvertTo-Json -Depth 8))
+    Assert ((Get-ProfileExtensionState $default $id).State -eq 'Unknown') 'Path-only residual entry incorrectly registered'
+    $entry.location = 4
+    $entry.state = 0
+    [IO.File]::WriteAllText($prefs, ($data | ConvertTo-Json -Depth 8))
+    Assert ((Get-ProfileExtensionState $default $id).State -eq 'Unknown') 'Disabled extension incorrectly registered'
+    $entry.Remove('state')
+    $data.extensions.external_uninstalls = @($id)
+    [IO.File]::WriteAllText($prefs, ($data | ConvertTo-Json -Depth 8))
+    Assert ((Get-ProfileExtensionState $default $id).State -eq 'Missing') 'Removed extension incorrectly registered'
+    $data.extensions.Remove('external_uninstalls')
+    $entry.path = Join-Path $root 'MissingExtension'
+    [IO.File]::WriteAllText($prefs, ($data | ConvertTo-Json -Depth 8))
+    Assert ((Get-ProfileExtensionState $default $id).State -eq 'Unknown') 'Missing manifest incorrectly registered'
+    Write-Host 'PASS: registered/missing/unknown, residual entries, disabled/removed extension, normalized paths and settings preserved'
 
     $fakePrograms = Join-Path $root 'Programs'
     foreach ($relative in 'Google\Chrome\Application\chrome.exe','Microsoft\Edge\Application\msedge.exe') {
@@ -92,7 +113,7 @@ try {
     Assert ((Get-BrowserTargets $root @($fakePrograms) 'Edge').Name -eq 'Edge') 'Edge selection incorrect'
     Assert (@(Get-BrowserTargets $root @($fakePrograms) 'Whale').Count -eq 0) 'Uninstalled browser not skipped'
     $blocked = $false
-    try { Install-Dependency 'test.package' $false } catch { $blocked = $_.Exception.Message -like '*Automatic installation disabled*' }
+    try { Install-Dependency 'test.package' $false } catch { $blocked = $_.Exception.Message -like '*test.package*' }
     Assert $blocked 'Dependency install must be disabled during validation'
     Write-Host 'PASS: browser targeting and read-only dependency guard'
 
