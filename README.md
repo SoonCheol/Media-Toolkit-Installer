@@ -1,6 +1,6 @@
 # Media Toolkit Installer
 
-**1.0.5 Beta** — 사용자 PC 실기 시험용 후보. 정식 배포 완료를 의미하지 않습니다. 소스 설치 ZIP은 Python·yt-dlp·FFmpeg·Deno를 포함하지 않으며 기존 설치 또는 시스템 도구를 활용합니다. [실기 검증 목록](docs/TEST-CHECKLIST.md)을 참고하세요.
+**1.0.6 Beta** — 사용자 PC 실기 시험용 후보. 정식 배포 완료를 의미하지 않습니다. 소스 설치 ZIP은 Python·yt-dlp·FFmpeg·Deno를 포함하지 않으며 기존 설치 또는 시스템 도구를 활용합니다. [실기 검증 목록](docs/TEST-CHECKLIST.md)을 참고하세요.
 
 Naver Whale용으로 제작된 Media Toolkit 확장 프로그램의 설치 저장소입니다. 현재 설치기는 Google Chrome, Naver Whale 및 Microsoft Edge를 대상으로 합니다. Music, Video, Link 화면과 Music/Video Native Messaging 호스트를 포함합니다. 이 저장소는 기존 확장 ID와 정상 기능을 보존하면서 단계별 개발과 검증을 수행합니다.
 
@@ -39,3 +39,32 @@ winget install --id DenoLand.Deno -e
 ## 브라우저 등록 복구
 
 `Install-Media-Toolkit.cmd Chrome -Repair` 또는 `Install-Media-Toolkit.cmd Edge -Repair`를 사용하면 기존 등록 기록이 있어도 해당 브라우저의 확장 관리 화면을 엽니다. 등록 기록은 실제 로드 증명이 아니며, 최초 로드는 브라우저가 요구하는 사용자 승인 절차를 따릅니다. 등록 경로가 다른 경우 기존 확장을 유지하고 사용자 확인을 요청합니다. 공용 파일 설치와 브라우저 확장 등록 상태를 별도로 표시합니다.
+
+## 설치 폴더 및 문제 해결
+
+- 모든 브라우저의 공용 확장 등록 폴더: `%LOCALAPPDATA%\MediaToolkit`
+- 일반적인 실제 경로: `C:\Users\<Windows 사용자명>\AppData\Local\MediaToolkit`
+- 탐색기 주소창에 위 환경변수 경로를 입력하면 숨김 폴더도 열 수 있습니다. 압축을 풀었던 원본 app 폴더를 등록하지 마세요.
+- 설치 후에도 공용 폴더 안의 README.md 및 설치-안내.md에서 확인할 수 있습니다.
+
+| 문제 | 해결 방법 |
+| --- | --- |
+| WinGet 미설치 또는 실행 불가 | 설치기가 앱 설치 관리자 재등록을 한 번 시도합니다. 실패하면 [Microsoft 공식 앱 설치 관리자 안내](https://learn.microsoft.com/ko-kr/windows/msix/app-installer/install-update-app-installer)에서 설치 또는 업데이트하고 배치를 다시 실행하세요. |
+| 필수 도구 설치 실패 | 화면의 패키지 ID와 종료 코드를 확인하세요. 인터넷 연결, 사용권 동의, 관리자 승인 여부를 확인하고 표시된 수동 설치 명령을 실행한 뒤 배치를 다시 실행하세요. |
+| 설치 후 도구 감지 실패 | 설치기를 닫고 새로 실행하세요. 계속 실패하면 PATH와 도구의 정상 실행 여부를 확인하세요. |
+| FFmpeg/FFprobe 불일치 | 동일 배포본의 두 실행 파일과 필요한 DLL을 함께 준비하세요. |
+| 파일 복사/교체 실패 | 다운로드 작업을 끝내고 모든 브라우저를 종료한 후 다시 실행하세요. 백업 폴더는 삭제하지 마세요. |
+| 확장이 목록에 없음 | chrome://extensions/ 또는 edge://extensions/ 또는 whale://extensions 에서 개발자 모드를 켜고 위 공용 폴더를 압축 해제된 확장으로 로드하세요. |
+| Native host not found | 설치 배치를 다시 실행한 후 해당 브라우저의 확장을 새로고침하고 재시험하세요. |
+| 기존 확장이 다른 경로에 등록됨 | 기존 확장 설정을 보존한 뒤 공용 설치 경로로 전환하세요. 브라우저 설정을 강제 변경하지 않습니다. |
+
+WinGet이 정상 작동할 때 필요한 항목만 직접 설치합니다.
+
+```powershell
+winget install --id Python.Python.3.14 --exact --source winget --no-upgrade
+winget install --id yt-dlp.yt-dlp --exact --source winget --no-upgrade
+winget install --id Gyan.FFmpeg --exact --source winget --no-upgrade
+winget install --id DenoLand.Deno --exact --source winget --no-upgrade
+```
+
+사용권 동의 및 관리자 승인은 사용자에게 맡깁니다. 외부 도구 설치는 자동 롤백하지 않습니다. 설치 실패 시 Media Toolkit의 복구 메시지 및 백업 경로를 확인하세요.

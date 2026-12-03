@@ -33,13 +33,47 @@ function Refresh-ToolPath {
     $env:Path = ($paths -join ';')
 }
 
+function Find-UsableWinGet {
+    $command = Find-Executable 'winget.exe'
+    $aliasPath = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Microsoft\WindowsApps\winget.exe'
+    foreach ($candidate in @($command,$aliasPath) | Where-Object { $_ } | Select-Object -Unique) {
+        try {
+            $version = @(& $candidate --version 2>$null)
+            if ($LASTEXITCODE -eq 0 -and ($version -match '^v?\d+\.')) { return $candidate }
+        } catch { }
+    }
+}
+
+function Register-WinGet {
+    Write-Host '[복구] WinGet을 찾을 수 없어 앱 설치 관리자 재등록을 시도합니다.'
+    Add-AppxPackage -RegisterByFamilyName -MainPackage Microsoft.DesktopAppInstaller_8wekyb3d8bbwe -ErrorAction Stop | Out-Null
+}
+
+function Resolve-WinGet([scriptblock]$Probe = { Find-UsableWinGet }, [scriptblock]$Register = { Register-WinGet }, [scriptblock]$Refresh = { Refresh-ToolPath }) {
+    $found = & $Probe
+    if ($found) { return $found }
+    try { & $Register } catch { Write-Warning "앱 설치 관리자 재등록 실패: $($_.Exception.Message)" }
+    & $Refresh
+    $found = & $Probe
+    if ($found) {
+        Write-Host '[정상] WinGet 사용 가능'
+        return $found
+    }
+    throw 'WinGet 사용 불가. 공식 앱 설치 관리자 설치/업데이트 안내: https://learn.microsoft.com/ko-kr/windows/msix/app-installer/install-update-app-installer . 완료 후 Install-Media-Toolkit.cmd를 다시 실행하세요.'
+}
+
 function Install-Dependency([string]$Package, [bool]$Allowed) {
     if (!$Allowed) { throw "필수 도구 $Package 누락. 자동 설치가 비활성화되었습니다. README.md 참고." }
-    $winget = Find-Executable 'winget.exe'
-    if (!$winget) { throw "WinGet을 사용할 수 없습니다. Microsoft 앱 설치 관리자 또는 $Package 를 직접 설치하세요." }
+    try { $winget = Resolve-WinGet }
+    catch { throw "필수 도구 $Package 설치 중: $($_.Exception.Message)" }
     Write-Host "[설치] 누락된 필수 도구: $Package (WinGet)"
     & $winget install --id $Package --exact --source winget --no-upgrade | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw "$Package 설치 실패 ($LASTEXITCODE). 기존 Media Toolkit 파일은 변경하지 않았습니다." }
+    $code = $LASTEXITCODE
+    if ($code -ne 0) {
+        Write-Host "[대안] 인터넷 연결, 사용권 동의 및 관리자 승인 여부를 확인하세요."
+        Write-Host "[대안] winget install --id $Package --exact --source winget --no-upgrade"
+        throw "$Package 설치 실패 (종료 코드: $code). 기존 Media Toolkit 파일은 변경하지 않았습니다. 도구 설치 후 배치를 다시 실행하세요."
+    }
     Refresh-ToolPath
 }
 
@@ -329,6 +363,9 @@ try {
     # Build a clean sibling directory. Never modify the current installation during preparation.
     $sourceBin = Join-Path $source 'runtime\bin'
     Copy-Tree $source $stage @('/XF','yt-dlp.exe','ffmpeg.exe','ffprobe.exe','deno.exe','launch.cmd','native-host.json','*.pyc','/XD','__pycache__',$sourceBin)
+    foreach ($doc in 'README.md','설치-안내.md') {
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot $doc) -Destination $stage -Force
+    }
     $bin = Join-Path $stage 'runtime\bin'
     New-Item -ItemType Directory -Path $bin -Force | Out-Null
     if (Test-Path -LiteralPath $sourceBin -PathType Container) {
@@ -481,11 +518,15 @@ try {
         }
     }
     Write-Host "[설치 폴더] $destination"
+    Write-Host "[설치 안내] $(Join-Path $destination '설치-안내.md')"
     if ($pending) { Write-Host "[등록 확인 대기] $pending 개 프로필. 브라우저 확장 설치 완료를 의미하지 않습니다." }
     else { Write-Host '[파일 설치 완료] 기존 등록 기록 확인. 브라우저에서 실제 실행 상태를 확인하세요.' }
     exit 0
 } catch {
-    Write-Host $_ -ForegroundColor Red
+    Write-Host "[오류] $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host '[안내] 다운로드 작업과 브라우저를 종료한 상태인지 확인하세요.'
+    Write-Host '[안내] 설치-안내.md의 오류별 해결 방법을 참고하세요. 백업 폴더는 삭제하지 마세요.'
+    Write-Host "[안내] 설치 대상: $destination"
     if ($stage -and (Test-Path -LiteralPath $stage)) { Write-Host "준비 폴더: $stage" }
     if ($backup -and (Test-Path -LiteralPath $backup)) { Write-Host "백업 폴더: $backup" }
     exit 1

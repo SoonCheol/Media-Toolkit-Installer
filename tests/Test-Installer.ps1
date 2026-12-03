@@ -115,6 +115,15 @@ try {
     $blocked = $false
     try { Install-Dependency 'test.package' $false } catch { $blocked = $_.Exception.Message -like '*test.package*' }
     Assert $blocked 'Dependency install must be disabled during validation'
-    Write-Host 'PASS: browser targeting and read-only dependency guard'
+    $calls = @{ Probe=0; Register=0; Refresh=0 }
+    $result = Resolve-WinGet { $calls.Probe++; 'winget-fixture.exe' } { $calls.Register++ } { $calls.Refresh++ }
+    Assert ($result -eq 'winget-fixture.exe' -and $calls.Probe -eq 1 -and $calls.Register -eq 0) 'Existing WinGet should not be registered'
+    $calls.Probe = 0
+    $result = Resolve-WinGet { $calls.Probe++; if ($calls.Probe -eq 2) { 'recovered-winget.exe' } } { $calls.Register++ } { $calls.Refresh++ }
+    Assert ($result -eq 'recovered-winget.exe' -and $calls.Register -eq 1 -and $calls.Refresh -eq 1) 'Missing WinGet should attempt registration and recheck'
+    $failed = $false
+    try { Resolve-WinGet {} { throw 'simulated App Installer failure' } {} } catch { $failed = $_.Exception.Message -like '*learn.microsoft.com*' }
+    Assert $failed 'Failed registration should provide official fallback'
+    Write-Host 'PASS: browser targeting, dependency guard and mocked WinGet registration recovery'
 
 } finally { Remove-Item -LiteralPath $root -Recurse -Force }
