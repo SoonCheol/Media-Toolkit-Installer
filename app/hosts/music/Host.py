@@ -68,8 +68,26 @@ def prepare(message):
     return job
 
 
+def log(message, *, file=None, flush=True):
+    """Never let an unrepresentable progress character abort media processing."""
+    stream = sys.stdout if file is None else file
+    try:
+        print(message, file=stream, flush=flush)
+    except UnicodeEncodeError:
+        encoding = stream.encoding or "ascii"
+        safe = message.encode(encoding, errors="backslashreplace").decode(encoding)
+        print(safe, file=stream, flush=flush)
+
+
+def configure_worker_stdio():
+    # The worker owns a separate console. Never reconfigure native messaging streams.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+
+
 def stage(label, args, **kwargs):
-    print(label, flush=True)
+    log(label, flush=True)
     try:
         return subprocess.run(args, check=True, **kwargs)
     except subprocess.CalledProcessError as error:
@@ -141,21 +159,21 @@ def extract_audio(job, url, folder, prefix=""):
                 raise ValueError("Cannot detect original audio codec")
             extension = {"opus": "opus", "aac": "m4a", "mp3": "mp3"}.get(source_codec, source_ext)
             if art and extension not in ("opus", "mp3"):
-                print("Original cover embedding is supported for Opus and MP3 only.", flush=True)
+                log("Original cover embedding is supported for Opus and MP3 only.", flush=True)
             if not job.get("tracks") and extension == source_ext and extension not in ("opus", "mp3"):
                 output = work / f"{prefix}{job['title']}.{extension}"
                 if output != source:
                     source.rename(output)
                 publish(output, folder)
-                print("[2] Original audio saved without re-encoding", flush=True)
+                log("[2] Original audio saved without re-encoding", flush=True)
                 return 1
             if job.get("tracks"):
-                print("Original split uses audio packet boundaries; cut times are approximate.", flush=True)
+                log("Original split uses audio packet boundaries; cut times are approximate.", flush=True)
             else:
-                print(f"Original {source_codec}: saving .{extension} without re-encoding", flush=True)
+                log(f"Original {source_codec}: saving .{extension} without re-encoding", flush=True)
         cover = work / "source.jpg"
         if art and not cover.is_file():
-            print("Thumbnail unavailable; saving without cover art.", flush=True)
+            log("Thumbnail unavailable; saving without cover art.", flush=True)
         tracks = job.get("tracks") or [(0, job["title"])]
         if job.get("tracks"):
             validate_boundaries(tracks, audio_duration(source, BIN / "ffprobe.exe"))
@@ -172,7 +190,7 @@ def extract_audio(job, url, folder, prefix=""):
             if source_bps is None:
                 source_bps = audio_bitrate(source, probe)
             codec = encoding_args(quality, source_bps)
-            print(f"Source audio: {source_bps / 1000:.1f} kbps; encoding target: {codec[3]}", flush=True)
+            log(f"Source audio: {source_bps / 1000:.1f} kbps; encoding target: {codec[3]}", flush=True)
         has_cover = art and extension == "mp3" and cover.is_file()
         copy_cover = has_cover and stream_codec(cover, probe, "v:0") == "mjpeg"
         opus_metadata = None
@@ -180,7 +198,7 @@ def extract_audio(job, url, folder, prefix=""):
             if stream_codec(cover, probe, "v:0") == "mjpeg":
                 opus_metadata = opus_cover_metadata(cover, work)
             else:
-                print("Thumbnail is not valid JPEG; saving without cover art.", flush=True)
+                log("Thumbnail is not valid JPEG; saving without cover art.", flush=True)
         def encode_track(item):
             index, (start, name) = item
             number = f"{index + 1:02}. " if job.get("tracks") else prefix
@@ -236,7 +254,7 @@ def extract_audio(job, url, folder, prefix=""):
             # map preserves track order, including when encoders finish out of order.
             with ThreadPoolExecutor(max_workers=workers) as executor:
                 outputs = list(executor.map(encode_track, enumerate(tracks)))
-        print("[3] Saving verified outputs and cleaning temporary files", flush=True)
+        log("[3] Saving verified outputs and cleaning temporary files", flush=True)
         for output in outputs:
             publish(output, folder)
     return len(outputs)
@@ -249,12 +267,12 @@ def extract(job):
         count = 0
         for index, video_id in enumerate(job["selectedIds"], 1):
             title = job.get("titles", {}).get(video_id) or video_id
-            print(f"Playlist {index}/{len(job['selectedIds'])}: {title}", flush=True)
+            log(f"Playlist {index}/{len(job['selectedIds'])}: {title}", flush=True)
             count += extract_audio({**job, "title": safe_name(title)}, f"https://www.youtube.com/watch?v={video_id}",
                                    folder, f"{index:03}. ")
     else:
         count = extract_audio(job, job["url"], folder)
-    print(f"Completed: {count} audio file(s)\nLocation: {folder}", flush=True)
+    log(f"Completed: {count} audio file(s)\nLocation: {folder}", flush=True)
 
 
 def respond(message):
@@ -302,6 +320,7 @@ def serve():
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--worker":
+        configure_worker_stdio()
         job_file = Path(sys.argv[2])
         try:
             job = json.loads(job_file.read_text(encoding="utf-8"))
@@ -310,7 +329,7 @@ if __name__ == "__main__":
         try:
             extract(job)
         except Exception as error:
-            print(f"Extraction failed: {error}. Temporary files cleaned; existing downloads preserved.", file=sys.stderr)
+            log(f"Extraction failed: {error}. Temporary files cleaned; existing downloads preserved.", file=sys.stderr)
             input("Press Enter to close...")
             sys.exit(1)
         input("Press Enter to close...")
