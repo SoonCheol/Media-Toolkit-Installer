@@ -31,7 +31,7 @@ class CopyFallbackTests(unittest.TestCase):
                     raise RuntimeError('simulated copy failure')
                 self.assertFalse(output.exists())
                 output.write_bytes(b'encoded')
-            with patch.object(music, 'stage', side_effect=stage), patch.object(music, 'stream_codec', return_value='aac'):
+            with patch.object(music, 'stage', side_effect=stage), patch.object(music, 'stream_codec', return_value='aac'), patch.object(music, 'audio_bitrate', return_value=98000):
                 self.assertEqual(music.extract_audio({'quality':'m4a','cover':False,'title':'track'}, url, folder), 1)
             self.assertEqual([a[a.index('-c:a')+1] for a in calls], ['copy','aac'])
             self.assertEqual((folder/'track.m4a').read_bytes(), b'encoded')
@@ -105,6 +105,34 @@ class RealCopyTests(unittest.TestCase):
         self.assertEqual(commands[0][commands[0].index('-c:v')+1],'copy')
         self.assertEqual(self.packet_hashes(cover,'v:0'),self.packet_hashes(self.folder/'art.mp3','v:0'))
         print('PASS: MP3 album art JPEG packets preserved')
+
+    def test_original_is_byte_identical_and_split_is_copy(self):
+        source=self.fixture('libopus')
+        commands=self.extract(source,{'quality':'original','cover':True,'title':'original'})
+        self.assertEqual(commands, [])
+        self.assertEqual(source.read_bytes(),(self.folder/'original.webm').read_bytes())
+        commands=self.extract(source,{'quality':'original','cover':False,'title':'split','tracks':[(0,'orig-first'),(2,'orig-second')]})
+        self.assertTrue(all(a[a.index('-c:a')+1]=='copy' for a in commands))
+        for name,duration in [('01. orig-first.webm',2),('02. orig-second.webm',3)]:
+            output=self.folder/name
+            self.assertEqual(stream_codec(output,self.ffprobe,'a:0'),'opus')
+            self.assertAlmostEqual(audio_duration(output,self.ffprobe),duration,delta=0.12)
+            self.ff('-i',output,'-f','null','-')
+        print('PASS: original byte identity and approximate packet-boundary split')
+
+    def test_mp3_cap_uses_actual_opus_bitrate(self):
+        from media_info import audio_bitrate
+        source=self.folder/'98k.webm'
+        self.ff('-f','lavfi','-i','sine=frequency=440:duration=10','-c:a','libopus','-b:a','98k','-vbr','off',source)
+        rate=audio_bitrate(source,self.ffprobe)
+        self.assertGreater(rate,96000)
+        self.assertLess(rate,112000)
+        commands=self.extract(source,{'quality':'mp3-320','cover':False,'title':'limited'})
+        self.assertEqual(commands[0][commands[0].index('-b:a')+1],'96k')
+        output=self.folder/'limited.mp3'
+        self.assertLess(audio_bitrate(output,self.ffprobe),rate)
+        self.assertLess(output.stat().st_size,source.stat().st_size*1.1)
+        print(f'PASS: source {rate} bps -> 96k MP3, not 320k')
 
     def test_measure_aac_copy_against_reencode(self):
         source=self.fixture('aac',60)

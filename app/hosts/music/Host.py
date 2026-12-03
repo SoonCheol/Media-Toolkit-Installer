@@ -11,13 +11,15 @@ BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE.parent))
 from paths import download_root, playlist_folder, publish, safe_name
 from runtime_paths import media_bin
-from media_info import audio_duration, validate_boundaries, stream_codec
+from media_info import audio_duration, validate_boundaries, stream_codec, audio_bitrate
 from native import read_message, write_message, parse_media_url, valid_video_id, validate_titles, validate_tracks
 
 BIN = media_bin(BASE)
 
 OUTPUT = download_root("Audio")
 FORMATS = {
+    "original": (None, []),
+    "mp3-128": ("mp3", ["-c:a", "libmp3lame", "-b:a", "128k"]),
     "mp3-320": ("mp3", ["-c:a", "libmp3lame", "-b:a", "320k"]),
     "mp3-192": ("mp3", ["-c:a", "libmp3lame", "-b:a", "192k"]),
     "wav": ("wav", ["-c:a", "pcm_s16le"]),
@@ -37,7 +39,7 @@ def seconds(value):
 def prepare(message):
     parsed = parse_media_url(message.get("url"))
     url = parsed["videoUrl"]
-    quality = message.get("quality", "mp3-320")
+    quality = message.get("quality", "original")
     if not isinstance(quality, str) or quality not in FORMATS:
         raise ValueError("Invalid audio format")
     for field in ("cover", "playlist", "listOnly", "split"):
@@ -72,20 +74,64 @@ def stage(label, args, **kwargs):
         raise RuntimeError(f"{label} (exit {error.returncode})") from error
 
 
+def audio_format(quality):
+    if quality == "m4a":
+        return "bestaudio[acodec^=mp4a]/bestaudio[acodec=aac]/bestaudio"
+    return "bestaudio"
+
+
+def mp3_target(source_bps, cap):
+    # Use a supported CBR rate at or below both limits, never round upward.
+    rates = (8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320)
+    allowed = [rate for rate in rates if rate <= cap and rate * 1000 <= source_bps]
+    if not allowed:
+        raise ValueError("Source bitrate is below the minimum MP3 bitrate; choose Original")
+    return max(allowed)
+
+
+def encoding_args(quality, source_bps):
+    if quality.startswith("mp3-"):
+        rate = mp3_target(source_bps, int(quality.split("-")[1]))
+        # Lower rates need MPEG-2/2.5 sampling; high rates require MPEG-1.
+        sample = ["-ar", "24000"] if rate < 32 else (["-ar", "44100"] if rate > 160 else [])
+        return ["-c:a", "libmp3lame", "-b:a", f"{rate}k"] + sample
+    if quality == "m4a":
+        rate = min(192, int(source_bps // 1000))
+        if rate < 1:
+            raise ValueError("Source bitrate too low for AAC conversion; choose Original")
+        return ["-c:a", "aac", "-b:a", f"{rate}k"]
+    return FORMATS[quality][1]
+
+
 def extract_audio(job, url, folder, prefix=""):
-    extension, codec = FORMATS[job["quality"]]
+    quality = job["quality"]
+    extension, codec = FORMATS[quality]
+    original = quality == "original"
     with tempfile.TemporaryDirectory(prefix=".media-toolkit-", dir=folder) as directory:
         work = Path(directory)
         art = job["cover"] and extension == "mp3"
         args = [str(BIN / "yt-dlp.exe"), "--no-playlist", "--ffmpeg-location", str(BIN),
-                "--no-simulate", "--progress", "-f", "bestaudio/best", "--print-to-file", "after_move:filepath", str(work / "source.txt"),
+                "--no-simulate", "--progress", "-f", audio_format(quality), "--print-to-file", "after_move:filepath", str(work / "source.txt"),
                 "-o", str(work / "source.%(ext)s")]
         if art:
             args += ["--write-thumbnail", "--convert-thumbnails", "jpg"]
         stage("[1] Reading video information and downloading source audio", args + ["--", url])
         source = Path((work / "source.txt").read_text(encoding="utf-8").strip())
-        if source.parent != work or not source.is_file():
+        if source.parent != work or not source.is_file() or not source.stat().st_size:
             raise RuntimeError("Downloaded source audio was not found")
+        if original:
+            # Download an audio-only format, retain its original container and bytes.
+            if not re.fullmatch(r"[a-z0-9]{1,8}", source.suffix[1:].lower()):
+                raise ValueError("Unsupported source file extension")
+            extension = source.suffix[1:].lower()
+            if not job.get("tracks"):
+                output = work / f"{prefix}{job['title']}.{extension}"
+                if output != source:
+                    source.rename(output)
+                publish(output, folder)
+                print("[2] Original audio saved without re-encoding", flush=True)
+                return 1
+            print("Original split uses audio packet boundaries; cut times are approximate.", flush=True)
         cover = work / "source.jpg"
         if art and not cover.is_file():
             print("Thumbnail unavailable; saving without cover art.", flush=True)
@@ -95,20 +141,32 @@ def extract_audio(job, url, folder, prefix=""):
         # Copy AAC only for a complete, unsplit track. Accurate split boundaries
         # continue to use the original encoding path.
         probe = BIN / "ffprobe.exe"
-        copy_audio = extension == "m4a" and not job.get("tracks") and stream_codec(source, probe, "a:0") == "aac"
+        copy_audio = original or (extension == "m4a" and not job.get("tracks") and stream_codec(source, probe, "a:0") == "aac")
+        source_bps = None
+        if quality.startswith("mp3-"):
+            source_bps = audio_bitrate(source, probe)
+            copy_audio = (not job.get("tracks") and source_bps <= int(quality.split("-")[1]) * 1000
+                          and stream_codec(source, probe, "a:0") == "mp3")
+        if not copy_audio and (quality.startswith("mp3-") or quality == "m4a"):
+            if source_bps is None:
+                source_bps = audio_bitrate(source, probe)
+            codec = encoding_args(quality, source_bps)
+            print(f"Source audio: {source_bps / 1000:.1f} kbps; encoding target: {codec[3]}", flush=True)
         has_cover = art and cover.is_file()
         copy_cover = has_cover and stream_codec(cover, probe, "v:0") == "mjpeg"
         def encode_track(item):
             index, (start, name) = item
             number = f"{index + 1:02}. " if job.get("tracks") else prefix
             output = work / f"{number}{name}.{extension}"
-            label = f"[2] Encoding {index + 1}/{len(tracks)}: {name}"
+            label = f"[2] {'Copying' if copy_audio else 'Encoding'} {index + 1}/{len(tracks)}: {name}"
 
             def command(use_audio_copy, use_cover_copy):
                 ffmpeg = [str(BIN / "ffmpeg.exe"), "-nostdin"]
                 if not use_audio_copy:
                     ffmpeg += ["-ss", str(start)]
                 ffmpeg += ["-i", str(source)]
+                if original and job.get("tracks"):
+                    ffmpeg += ["-ss", str(start)]
                 if has_cover:
                     ffmpeg += ["-i", str(cover), "-map", "0:a:0", "-map", "1:v:0",
                                "-c:v", "copy" if use_cover_copy else "mjpeg", "-disposition:v", "attached_pic"]
@@ -116,14 +174,20 @@ def extract_audio(job, url, folder, prefix=""):
                     ffmpeg += ["-map", "0:a:0"]
                 if index + 1 < len(tracks):
                     ffmpeg += ["-t", str(tracks[index + 1][0] - start)]
-                return ffmpeg + (["-c:a", "copy"] if use_audio_copy else codec) + [str(output)]
+                if use_audio_copy:
+                    audio = ["-c:a", "copy"]
+                elif copy_audio and (quality.startswith("mp3-") or quality == "m4a"):
+                    audio = encoding_args(quality, source_bps if source_bps is not None else audio_bitrate(source, probe))
+                else:
+                    audio = codec
+                return ffmpeg + audio + [str(output)]
 
             try:
                 stage(label, command(copy_audio, copy_cover))
                 if not output.is_file() or not output.stat().st_size:
                     raise RuntimeError(f"Empty output: {output.name}")
             except RuntimeError:
-                if not (copy_audio or copy_cover):
+                if original or not (copy_audio or copy_cover):
                     raise
                 # Never publish a partial copy. Retry only inside our private work dir.
                 output.unlink(missing_ok=True)

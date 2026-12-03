@@ -30,10 +30,12 @@
 
   <div class="quality-section">
     <select id="qualitySelect">
-      <option value="mp3-320">🎧 AUDIO - mp3 320kbps (Music Only)</option>
-      <option value="mp3-192">🎧 AUDIO - mp3 192kbps</option>
-      <option value="wav">🎧 AUDIO - WAV</option>
-      <option value="m4a">🎧 AUDIO - M4A</option>
+      <option value="original" selected>🎧 원본 최고 음질 (재인코딩 없음)</option>
+      <option value="mp3-128">🎧 MP3 (최대 128kbps)</option>
+      <option value="mp3-192">🎧 MP3 (최대 192kbps)</option>
+      <option value="mp3-320">🎧 MP3 (최대 320kbps)</option>
+      <option value="m4a">🎧 M4A (AAC 원본 우선)</option>
+      <option value="wav">🎧 WAV (편집용)</option>
     </select>
   </div>
 
@@ -64,7 +66,7 @@
     <div id="parseInfo" class="parse-info">0 트랙</div>
 
     <div class="options">
-      <label><input type="checkbox" id="thumbCheck" checked> 썸네일을 mp3 앨범아트로 포함</label>
+      <label><input type="checkbox" id="thumbCheck" checked> 썸네일을 MP3 앨범아트로 포함</label>
     </div>
   </div>
 

@@ -1,7 +1,15 @@
+const qualitySelect = document.getElementById('qualitySelect');
+const thumbCheck = document.getElementById('thumbCheck');
+function updateAudioOptions() {
+  thumbCheck.disabled = !qualitySelect.value.startsWith('mp3-');
+}
+qualitySelect.addEventListener('change', updateAudioOptions);
+updateAudioOptions();
+
 function audioOptions() {
   return {
     quality: document.getElementById('qualitySelect').value,
-    cover: document.getElementById('thumbCheck').checked
+    cover: !thumbCheck.disabled && thumbCheck.checked
   };
 }
 
@@ -51,6 +59,11 @@ function showConfirmModal(tracks, safeTitle){
     destination.style.marginTop = '8px';
     destination.textContent = '저장폴더: Downloads/Youtube Download/Audio' + (safeTitle ? '/' + safeTitle : '');
     list.append(destination);
+    if (qualitySelect.value === 'original' && tracks.length > 1) {
+      const note = document.createElement('div');
+      note.textContent = '원본 분할은 재인코딩하지 않아 오디오 패킷 경계에 따라 절단 시점이 조금 달라질 수 있습니다.';
+      list.append(note);
+    }
     modal.classList.remove('hidden');
     pendingDownload = resolve;
   });

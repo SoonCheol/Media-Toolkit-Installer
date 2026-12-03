@@ -1,6 +1,6 @@
 # Media Toolkit Installer
 
-**1.0.6 Beta** — 사용자 PC 실기 시험용 후보. 정식 배포 완료를 의미하지 않습니다. 소스 설치 ZIP은 Python·yt-dlp·FFmpeg·Deno를 포함하지 않으며 기존 설치 또는 시스템 도구를 활용합니다. [실기 검증 목록](docs/TEST-CHECKLIST.md)을 참고하세요.
+**1.0.7 Beta** — 사용자 PC 실기 시험용 후보. 정식 배포 완료를 의미하지 않습니다. 소스 설치 ZIP은 Python·yt-dlp·FFmpeg·Deno를 포함하지 않으며 기존 설치 또는 시스템 도구를 활용합니다. [실기 검증 목록](docs/TEST-CHECKLIST.md)을 참고하세요.
 
 Naver Whale용으로 제작된 Media Toolkit 확장 프로그램의 설치 저장소입니다. 현재 설치기는 Google Chrome, Naver Whale 및 Microsoft Edge를 대상으로 합니다. Music, Video, Link 화면과 Music/Video Native Messaging 호스트를 포함합니다. 이 저장소는 기존 확장 ID와 정상 기능을 보존하면서 단계별 개발과 검증을 수행합니다.
 
@@ -68,3 +68,7 @@ winget install --id DenoLand.Deno --exact --source winget --no-upgrade
 ```
 
 사용권 동의 및 관리자 승인은 사용자에게 맡깁니다. 외부 도구 설치는 자동 롤백하지 않습니다. 설치 실패 시 Media Toolkit의 복구 메시지 및 백업 경로를 확인하세요.
+
+## 음원 품질 (1.0.7 Beta)
+
+기본값은 원본 최고 음질이며 전체 음원을 원본 컨테이너 및 바이트 그대로 저장합니다. 원본 분할은 패킷 경계 기준 스트림 복사이므로 절단 시점이 조금 다를 수 있습니다. MP3 128/192/320은 최대값으로 적용하고 실제 오디오 평균 비트레이트 이하의 지원 단위로 내림합니다. 98 kbps 원본은 MP3 최대 320 선택 시 96 kbps 목표로 인코딩합니다. 코덱 변환은 손실 가능성이 있으며 원본과 동일 음질을 보장하지 않습니다. M4A는 AAC 원본을 우선 선택하고 전체 AAC는 복사합니다. 필요한 AAC 변환은 원본 비트레이트 및 192 kbps 이하 목표로 수행합니다. WAV는 편집용 PCM이므로 용량 제한 대상이 아닙니다. 앨범아트는 MP3 선택 시만 지원합니다. 원본 저장은 다운로드에 걸리는 시간을 보장하지 않습니다.
