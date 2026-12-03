@@ -1,4 +1,6 @@
 import json
+import base64
+import struct
 from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
@@ -19,9 +21,7 @@ BIN = media_bin(BASE)
 OUTPUT = download_root("Audio")
 FORMATS = {
     "original": (None, []),
-    "mp3-128": ("mp3", ["-c:a", "libmp3lame", "-b:a", "128k"]),
-    "mp3-320": ("mp3", ["-c:a", "libmp3lame", "-b:a", "320k"]),
-    "mp3-192": ("mp3", ["-c:a", "libmp3lame", "-b:a", "192k"]),
+    "mp3": ("mp3", ["-c:a", "libmp3lame"]),
     "wav": ("wav", ["-c:a", "pcm_s16le"]),
     "m4a": ("m4a", ["-c:a", "aac", "-b:a", "192k"]),
 }
@@ -40,6 +40,8 @@ def prepare(message):
     parsed = parse_media_url(message.get("url"))
     url = parsed["videoUrl"]
     quality = message.get("quality", "original")
+    if isinstance(quality, str) and quality in ("mp3-128", "mp3-192", "mp3-320"):
+        quality = "mp3"
     if not isinstance(quality, str) or quality not in FORMATS:
         raise ValueError("Invalid audio format")
     for field in ("cover", "playlist", "listOnly", "split"):
@@ -90,8 +92,8 @@ def mp3_target(source_bps, cap):
 
 
 def encoding_args(quality, source_bps):
-    if quality.startswith("mp3-"):
-        rate = mp3_target(source_bps, int(quality.split("-")[1]))
+    if quality == "mp3":
+        rate = mp3_target(source_bps, 320)
         # Lower rates need MPEG-2/2.5 sampling; high rates require MPEG-1.
         sample = ["-ar", "24000"] if rate < 32 else (["-ar", "44100"] if rate > 160 else [])
         return ["-c:a", "libmp3lame", "-b:a", f"{rate}k"] + sample
@@ -103,13 +105,24 @@ def encoding_args(quality, source_bps):
     return FORMATS[quality][1]
 
 
+def opus_cover_metadata(cover, work):
+    data = cover.read_bytes()
+    mime = b"image/jpeg"
+    picture = (struct.pack(">II", 3, len(mime)) + mime
+               + struct.pack(">IIIIII", 0, 0, 0, 0, 0, len(data)) + data)
+    metadata = work / "cover.ffmeta"
+    metadata.write_text(";FFMETADATA1\nMETADATA_BLOCK_PICTURE=" +
+                        base64.b64encode(picture).decode("ascii") + "\n", encoding="utf-8")
+    return metadata
+
+
 def extract_audio(job, url, folder, prefix=""):
     quality = job["quality"]
     extension, codec = FORMATS[quality]
     original = quality == "original"
     with tempfile.TemporaryDirectory(prefix=".media-toolkit-", dir=folder) as directory:
         work = Path(directory)
-        art = job["cover"] and extension == "mp3"
+        art = job["cover"] and (original or extension == "mp3")
         args = [str(BIN / "yt-dlp.exe"), "--no-playlist", "--ffmpeg-location", str(BIN),
                 "--no-simulate", "--progress", "-f", audio_format(quality), "--print-to-file", "after_move:filepath", str(work / "source.txt"),
                 "-o", str(work / "source.%(ext)s")]
@@ -120,18 +133,26 @@ def extract_audio(job, url, folder, prefix=""):
         if source.parent != work or not source.is_file() or not source.stat().st_size:
             raise RuntimeError("Downloaded source audio was not found")
         if original:
-            # Download an audio-only format, retain its original container and bytes.
-            if not re.fullmatch(r"[a-z0-9]{1,8}", source.suffix[1:].lower()):
+            source_ext = source.suffix[1:].lower()
+            if not re.fullmatch(r"[a-z0-9]{1,8}", source_ext):
                 raise ValueError("Unsupported source file extension")
-            extension = source.suffix[1:].lower()
-            if not job.get("tracks"):
+            source_codec = stream_codec(source, BIN / "ffprobe.exe", "a:0")
+            if not source_codec:
+                raise ValueError("Cannot detect original audio codec")
+            extension = {"opus": "opus", "aac": "m4a", "mp3": "mp3"}.get(source_codec, source_ext)
+            if art and extension not in ("opus", "mp3"):
+                print("Original cover embedding is supported for Opus and MP3 only.", flush=True)
+            if not job.get("tracks") and extension == source_ext and extension not in ("opus", "mp3"):
                 output = work / f"{prefix}{job['title']}.{extension}"
                 if output != source:
                     source.rename(output)
                 publish(output, folder)
                 print("[2] Original audio saved without re-encoding", flush=True)
                 return 1
-            print("Original split uses audio packet boundaries; cut times are approximate.", flush=True)
+            if job.get("tracks"):
+                print("Original split uses audio packet boundaries; cut times are approximate.", flush=True)
+            else:
+                print(f"Original {source_codec}: saving .{extension} without re-encoding", flush=True)
         cover = work / "source.jpg"
         if art and not cover.is_file():
             print("Thumbnail unavailable; saving without cover art.", flush=True)
@@ -143,17 +164,23 @@ def extract_audio(job, url, folder, prefix=""):
         probe = BIN / "ffprobe.exe"
         copy_audio = original or (extension == "m4a" and not job.get("tracks") and stream_codec(source, probe, "a:0") == "aac")
         source_bps = None
-        if quality.startswith("mp3-"):
+        if quality == "mp3":
             source_bps = audio_bitrate(source, probe)
-            copy_audio = (not job.get("tracks") and source_bps <= int(quality.split("-")[1]) * 1000
+            copy_audio = (not job.get("tracks") and source_bps <= 320 * 1000
                           and stream_codec(source, probe, "a:0") == "mp3")
-        if not copy_audio and (quality.startswith("mp3-") or quality == "m4a"):
+        if not copy_audio and (quality == "mp3" or quality == "m4a"):
             if source_bps is None:
                 source_bps = audio_bitrate(source, probe)
             codec = encoding_args(quality, source_bps)
             print(f"Source audio: {source_bps / 1000:.1f} kbps; encoding target: {codec[3]}", flush=True)
-        has_cover = art and cover.is_file()
+        has_cover = art and extension == "mp3" and cover.is_file()
         copy_cover = has_cover and stream_codec(cover, probe, "v:0") == "mjpeg"
+        opus_metadata = None
+        if original and extension == "opus" and art and cover.is_file():
+            if stream_codec(cover, probe, "v:0") == "mjpeg":
+                opus_metadata = opus_cover_metadata(cover, work)
+            else:
+                print("Thumbnail is not valid JPEG; saving without cover art.", flush=True)
         def encode_track(item):
             index, (start, name) = item
             number = f"{index + 1:02}. " if job.get("tracks") else prefix
@@ -165,6 +192,8 @@ def extract_audio(job, url, folder, prefix=""):
                 if not use_audio_copy:
                     ffmpeg += ["-ss", str(start)]
                 ffmpeg += ["-i", str(source)]
+                if opus_metadata:
+                    ffmpeg += ["-f", "ffmetadata", "-i", str(opus_metadata)]
                 if original and job.get("tracks"):
                     ffmpeg += ["-ss", str(start)]
                 if has_cover:
@@ -174,9 +203,13 @@ def extract_audio(job, url, folder, prefix=""):
                     ffmpeg += ["-map", "0:a:0"]
                 if index + 1 < len(tracks):
                     ffmpeg += ["-t", str(tracks[index + 1][0] - start)]
+                if opus_metadata:
+                    ffmpeg += ["-map_metadata", "1", "-map_metadata", "0"]
+                if extension in ("opus", "mp3"):
+                    ffmpeg += ["-metadata", f"title={name}"]
                 if use_audio_copy:
                     audio = ["-c:a", "copy"]
-                elif copy_audio and (quality.startswith("mp3-") or quality == "m4a"):
+                elif copy_audio and (quality == "mp3" or quality == "m4a"):
                     audio = encoding_args(quality, source_bps if source_bps is not None else audio_bitrate(source, probe))
                 else:
                     audio = codec

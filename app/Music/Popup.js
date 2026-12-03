@@ -1,7 +1,7 @@
 const qualitySelect = document.getElementById('qualitySelect');
 const thumbCheck = document.getElementById('thumbCheck');
 function updateAudioOptions() {
-  thumbCheck.disabled = !qualitySelect.value.startsWith('mp3-');
+  thumbCheck.disabled = !['original', 'mp3'].includes(qualitySelect.value);
 }
 qualitySelect.addEventListener('change', updateAudioOptions);
 updateAudioOptions();

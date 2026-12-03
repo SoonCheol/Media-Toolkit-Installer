@@ -1,4 +1,6 @@
 import hashlib
+import base64
+import struct
 import json
 import os
 from pathlib import Path
@@ -101,24 +103,43 @@ class RealCopyTests(unittest.TestCase):
         source=self.fixture('aac')
         cover=self.folder/'cover.jpg'
         self.ff('-f','lavfi','-i','color=c=blue:s=128x128','-frames:v','1','-update','1',cover)
-        commands=self.extract(source,{'quality':'mp3-192','cover':True,'title':'art'},cover)
+        commands=self.extract(source,{'quality':'mp3','cover':True,'title':'art'},cover)
         self.assertEqual(commands[0][commands[0].index('-c:v')+1],'copy')
         self.assertEqual(self.packet_hashes(cover,'v:0'),self.packet_hashes(self.folder/'art.mp3','v:0'))
-        print('PASS: MP3 album art JPEG packets preserved')
+        raw=subprocess.run([str(self.ffprobe),'-v','error','-show_format','-of','json',str(self.folder/'art.mp3')],capture_output=True,encoding='utf-8',check=True)
+        self.assertEqual(json.loads(raw.stdout)['format']['tags']['title'],'art')
+        print('PASS: MP3 album art JPEG packets preserved and title saved')
 
-    def test_original_is_byte_identical_and_split_is_copy(self):
+    def test_original_opus_packets_title_cover_and_split(self):
         source=self.fixture('libopus')
-        commands=self.extract(source,{'quality':'original','cover':True,'title':'original'})
-        self.assertEqual(commands, [])
-        self.assertEqual(source.read_bytes(),(self.folder/'original.webm').read_bytes())
-        commands=self.extract(source,{'quality':'original','cover':False,'title':'split','tracks':[(0,'orig-first'),(2,'orig-second')]})
+        cover=self.folder/'cover.jpg'
+        self.ff('-f','lavfi','-i','color=c=blue:s=128x128','-frames:v','1','-update','1',cover)
+        commands=self.extract(source,{'quality':'original','cover':True,'title':'한글 원본'},cover)
+        output=self.folder/'한글 원본.opus'
+        self.assertEqual(commands[0][commands[0].index('-c:a')+1],'copy')
+        self.assertEqual(self.packet_hashes(source,'a:0'),self.packet_hashes(output,'a:0'))
+        self.assertEqual(stream_codec(output,self.ffprobe,'a:0'),'opus')
+        raw=subprocess.run([str(self.ffprobe),'-v','error','-show_streams','-show_format','-of','json',str(output)],capture_output=True,encoding='utf-8',check=True)
+        info=json.loads(raw.stdout)
+        self.assertIn('ogg',info['format']['format_name'])
+        tags={k.lower():v for k,v in info['streams'][0].get('tags',{}).items()}
+        self.assertEqual(tags.get('title'),'한글 원본')
+        self.assertEqual(self.packet_hashes(cover,'v:0'),self.packet_hashes(output,'v:0'))
+        self.ff('-i',output,'-map','0:a:0','-f','null','-')
+        commands=self.extract(source,{'quality':'original','cover':True,'title':'split','tracks':[(0,'orig-first'),(2,'orig-second')]},cover)
         self.assertTrue(all(a[a.index('-c:a')+1]=='copy' for a in commands))
-        for name,duration in [('01. orig-first.webm',2),('02. orig-second.webm',3)]:
+        for name,duration in [('01. orig-first.opus',2),('02. orig-second.opus',3)]:
             output=self.folder/name
             self.assertEqual(stream_codec(output,self.ffprobe,'a:0'),'opus')
             self.assertAlmostEqual(audio_duration(output,self.ffprobe),duration,delta=0.12)
-            self.ff('-i',output,'-f','null','-')
-        print('PASS: original byte identity and approximate packet-boundary split')
+            self.assertEqual(self.packet_hashes(cover,'v:0'),self.packet_hashes(output,'v:0'))
+            self.ff('-i',output,'-map','0:a:0','-f','null','-')
+        print('PASS: Ogg Opus audio packets, title, JPEG cover and split decode')
+
+    def test_original_aac_keeps_m4a_bytes(self):
+        source=self.fixture('aac')
+        self.assertEqual(self.extract(source,{'quality':'original','cover':False,'title':'aac-original'}),[])
+        self.assertEqual(source.read_bytes(),(self.folder/'aac-original.m4a').read_bytes())
 
     def test_mp3_cap_uses_actual_opus_bitrate(self):
         from media_info import audio_bitrate
@@ -127,7 +148,7 @@ class RealCopyTests(unittest.TestCase):
         rate=audio_bitrate(source,self.ffprobe)
         self.assertGreater(rate,96000)
         self.assertLess(rate,112000)
-        commands=self.extract(source,{'quality':'mp3-320','cover':False,'title':'limited'})
+        commands=self.extract(source,{'quality':'mp3','cover':False,'title':'limited'})
         self.assertEqual(commands[0][commands[0].index('-b:a')+1],'96k')
         output=self.folder/'limited.mp3'
         self.assertLess(audio_bitrate(output,self.ffprobe),rate)
