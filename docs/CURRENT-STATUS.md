@@ -122,3 +122,5 @@
 ## 검증 경계
 
 등록 작업에서는 파일 목록, 바이너리 버전과 SHA-256, 일차 소스의 인증정보 패턴을 확인했다. 실제 설치, 레지스트리 변경, 다운로드 기능 실행은 수행하지 않았다.
+
+- 1.0.9 CI follow-up: Chrome runtime permission assertion updated to include the required `scripting` permission; rerun Windows candidate checks against the corrected test.
