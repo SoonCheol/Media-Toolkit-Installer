@@ -31,10 +31,25 @@ class Tests(unittest.TestCase):
                 path=Path(popen.call_args.args[0][-1]); job=json.loads(path.read_text()); path.unlink()
             out.seek(0); response=read_message(out); self.assertEqual(out.read(),b'')
             return response,run,popen,job
+    def test_music_progress_on_legacy_windows_stdout(self):
+        raw = io.BytesIO()
+        with io.TextIOWrapper(raw, encoding='cp1252', errors='strict') as stream:
+            with patch.object(sys, 'stdout', stream), patch.object(sys, 'stderr', stream), patch.object(subprocess, 'run') as run:
+                music.stage('한글 제목 🎵', ['ffmpeg'])
+                run.assert_called_once_with(['ffmpeg'], check=True)
+                self.assertIn(b'\\ud55c', raw.getvalue())
+                # UTF-8 worker output should retain all characters, not escape them.
+                music.configure_worker_stdio()
+                music.log('한글 제목 🎵')
+                self.assertIn('한글 제목 🎵'.encode('utf-8'), raw.getvalue())
+
     def test_music_single_formats(self):
         for quality in music.FORMATS:
             r,run,p,job=self.call(music,{'url':url,'title':'곡','split':False,'tracks':[['00:00','곡']],'quality':quality,'cover':True})
             self.assertEqual(r['status'],'ok'); self.assertEqual(r['count'],1); self.assertEqual(job['tracks'],[]); self.assertEqual(job['quality'],quality); self.assertTrue(job['cover']); p.assert_called_once(); run.assert_not_called()
+    def test_music_default_original(self):
+        r,_,_,job=self.call(music,{'url':url,'title':'default'})
+        self.assertEqual(r['status'],'ok'); self.assertEqual(job['quality'],'original')
     def test_music_split(self):
         r,_,p,j=self.call(music,{'url':url,'title':'앨범','split':True,'tracks':[['00:00','곡 1'],['03:15','곡 2']]})
         self.assertEqual(r['count'],2); self.assertEqual(j['tracks'],[[0,'곡 1'],[195,'곡 2']]); p.assert_called_once()

@@ -1,5 +1,8 @@
 body { width: 100% !important; box-sizing: border-box; }
-html { overflow: auto; }
+html { overflow-x: hidden; overflow-y: auto; }
+/* Hide scrollbars without disabling wheel, keyboard or touch scrolling. */
+* { scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; }
 [hidden] { display: none !important; }
 #playlist-slot { margin: 8px 14px; font: 13px/1.4 "Segoe UI", sans-serif; color: #261c3e; }
 .inline-playlist-toolbar { display:flex; align-items:center; gap:8px; margin-bottom:6px; }

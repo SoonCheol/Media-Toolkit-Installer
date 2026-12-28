@@ -52,7 +52,7 @@ class RealParallelTests(unittest.TestCase):
                     source.with_name('source.txt').write_text(str(source),encoding='utf-8')
                 else:
                     original_stage(label,args,**kwargs)
-            job={'quality':'mp3-320','cover':False,'title':'fixture','tracks':[(i*15,f'track{i}') for i in range(4)]}
+            job={'quality':'mp3','cover':False,'title':'fixture','tracks':[(i*15,f'track{i}') for i in range(4)]}
             samples={1:[],2:[],4:[]}
             hashes=None
             for repeat in range(3):

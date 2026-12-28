@@ -1,7 +1,15 @@
+const qualitySelect = document.getElementById('qualitySelect');
+const thumbCheck = document.getElementById('thumbCheck');
+function updateAudioOptions() {
+  thumbCheck.disabled = !['original', 'mp3'].includes(qualitySelect.value);
+}
+qualitySelect.addEventListener('change', updateAudioOptions);
+updateAudioOptions();
+
 function audioOptions() {
   return {
     quality: document.getElementById('qualitySelect').value,
-    cover: document.getElementById('thumbCheck').checked
+    cover: !thumbCheck.disabled && thumbCheck.checked
   };
 }
 
@@ -19,24 +27,19 @@ function requestMusicHost(payload) {
 }
 
 let currentInfo = null;
+
 async function sendContentMessage(tab, message) {
-  try { return await chrome.tabs.sendMessage(tab.id, message); }
-  catch (error) {
-    await chrome.scripting.executeScript({target:{tabId:tab.id},files:['Music/timeline.js','Music/Content.js']});
+  try {
+    return await chrome.tabs.sendMessage(tab.id, message);
+  } catch (firstError) {
+    // The tab may have been open before the extension was installed or reloaded.
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      files: ['Music/timeline.js', 'Music/Content.js']
+    });
     return await chrome.tabs.sendMessage(tab.id, message);
   }
 }
-async function loadDescriptionTimeline(tab) {
-  const info = await sendContentMessage(tab,{type:'GET_DESCRIPTION_TIMELINE'});
-  const tracks = parseTimeline(info?.timelineSource || '');
-  if (tracks.length) {
-    const area = document.getElementById('timelineInput');
-    area.value = tracks.map(({time,name}) => time+' '+name).join('\\n');
-    renderTracks(tracks);
-  }
-  return tracks;
-}
-
 
 function renderTracks(tracks) {
   const infoEl = document.getElementById('parseInfo');
@@ -45,6 +48,17 @@ function renderTracks(tracks) {
     return;
   }
   infoEl.textContent = tracks.length + ' 트랙';
+}
+
+async function loadDescriptionTimeline(tab) {
+  const info = await sendContentMessage(tab, { type: 'GET_DESCRIPTION_TIMELINE' });
+  const tracks = parseTimeline(info?.timelineSource || '');
+  if (tracks.length) {
+    const input = document.getElementById('timelineInput');
+    input.value = tracks.map(({time, name}) => time + ' ' + name).join('\n');
+  }
+  renderTracks(tracks);
+  return tracks;
 }
 
 let pendingDownload = null;
@@ -69,6 +83,11 @@ function showConfirmModal(tracks, safeTitle){
     destination.style.marginTop = '8px';
     destination.textContent = '저장폴더: Downloads/Youtube Download/Audio' + (safeTitle ? '/' + safeTitle : '');
     list.append(destination);
+    if (qualitySelect.value === 'original' && tracks.length > 1) {
+      const note = document.createElement('div');
+      note.textContent = '원본 분할은 재인코딩하지 않아 오디오 패킷 경계에 따라 절단 시점이 조금 달라질 수 있습니다.';
+      list.append(note);
+    }
     modal.classList.remove('hidden');
     pendingDownload = resolve;
   });
@@ -103,8 +122,7 @@ async function loadVideoInfo() {
     return;
   }
   const title = (tab.title || 'YouTube_Music').replace(/\s*-\s*YouTube(?: Music)?$/, '');
-  const original = new URL(tab.url);
-  const hasDescription = original.protocol === 'https:' && ['www.youtube.com','youtube.com'].includes(original.hostname) && original.pathname === '/watch';
+  const hasDescription = isYouTubeWatchUrl(tab.url);
   currentInfo = {
     url: media.videoUrl, videoId: media.videoId, title,
     safeTitle: title.replace(/[\\/:*?"<>|]/g, '_'),
@@ -117,7 +135,7 @@ async function loadVideoInfo() {
         currentInfo.title = info.title || title;
         currentInfo.safeTitle = (info.safeTitle || currentInfo.safeTitle).replace(/[\\/:*?"<>|]/g, '_');
         fetchButton.disabled = false;
-        try { await loadDescriptionTimeline(tab); } catch (error) { console.error(error); }
+        try { await loadDescriptionTimeline(tab); } catch (e) { console.error('설명란 타임스탬프 자동 불러오기 실패:', e); }
       }
     } catch (e) { console.error(e); }
   }
@@ -152,16 +170,11 @@ document.getElementById('fetchDescBtn').addEventListener('click', async function
   btn.disabled = true;
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const info = { timelineSource: (await loadDescriptionTimeline(tab)).map(({time,name}) => time+' '+name).join('\\n') };
-    const source = info.timelineSource || '';
-    if (!source) {
-      btn.textContent = originalText;
-      btn.disabled = false;
+    const parsedTracks = await loadDescriptionTimeline(tab);
+    if (!parsedTracks.length) {
+      btn.textContent = '타임스탬프를 찾지 못했습니다';
       return;
     }
-    const parsedTracks = parseTimeline(source);
-    textarea.value = parsedTracks.map(({time, name}) => time + ' ' + name).join('\n');
-    renderTracks(parsedTracks);
   } catch(e) {
     console.error(e);
   } finally {

@@ -17,7 +17,10 @@ chrome.tabs = {
     if (cb) { cb(tabs); return; }
     return Promise.resolve(tabs);
   },
-  sendMessage() {
+  sendMessage(id, message) {
+    if (message.type === 'GET_DESCRIPTION_TIMELINE') {
+      return Promise.resolve({timelineSource: window.top.fixtureTimeline});
+    }
     return Promise.resolve({videoId:'abcdefghijk',title:'Fixture',safeTitle:'Fixture'});
   }
 };
@@ -28,6 +31,7 @@ PAGE = """<!doctype html><html><body>
 <script>
 window.fixtureTab = {id:1,url:'https://music.youtube.com/watch?v=abcdefghijk&list=PLexample',title:'Fixture - YouTube Music'};
 window.fixtureClosed = false;
+window.fixtureTimeline = ['00:00 Intro', '02:30 Second'].join('\\n');
 window.close = () => { window.fixtureClosed = true; };
 async function verify() {
   const result = document.getElementById('result');
@@ -49,6 +53,14 @@ async function verify() {
     assert(!video.getElementById('playlistBtn').disabled, 'Video playlist disabled');
     assert(!link.getElementById('copy-url-btn').disabled, 'Link copy disabled');
     assert(musicFrame.contentWindow.getComputedStyle(music.body).overflowY !== 'hidden', 'Popup body clips content');
+    assert(shell.defaultView.getComputedStyle(shell.documentElement).overflowY === 'hidden', 'Outer popup scrollbar not disabled');
+    assert(shell.body.scrollHeight <= shell.body.clientHeight, 'Outer popup content overflows');
+    for (const frame of [musicFrame, videoFrame, linkFrame]) {
+      const doc = frame.contentDocument;
+      const win = frame.contentWindow;
+      assert(win.getComputedStyle(doc.documentElement).scrollbarWidth === 'none', frame.title + ' panel scrollbar visible');
+    }
+    assert(musicFrame.contentWindow.getComputedStyle(music.getElementById('timelineInput')).scrollbarWidth === 'none', 'Timeline scrollbar visible');
     const footer = music.querySelector('.footer');
     const extra = music.createElement('div');
     extra.style.height = '350px';
@@ -63,11 +75,21 @@ async function verify() {
     assert(!musicFrame.hidden && videoFrame.hidden && linkFrame.hidden, 'Music tab switch');
     music.getElementById('closeBtn').click();
     assert(window.fixtureClosed, 'Close did not target top-level popup');
+    window.fixtureTab = {id:1,url:'https://www.youtube.com/watch?v=abcdefghijk',title:'Fixture'};
+    await musicFrame.contentWindow.loadVideoInfo();
+    const timeline = music.getElementById('timelineInput');
+    assert(!music.getElementById('fetchDescBtn').disabled, 'Description button disabled');
+    assert(timeline.value === window.fixtureTimeline, 'Automatic description extraction failed');
+    window.fixtureTimeline = ['00:00 New intro', '01:15 New second'].join('\\n');
+    music.getElementById('fetchDescBtn').click();
+    await new Promise(resolve => setTimeout(resolve, 50));
+    assert(timeline.value === window.fixtureTimeline, 'Manual description extraction failed');
+    assert(music.getElementById('parseInfo').textContent === '2 트랙', 'Description track count incorrect');
     window.fixtureTab = {id:1,url:'https://example.invalid/',title:'Invalid'};
     await musicFrame.contentWindow.loadVideoInfo();
     assert(music.getElementById('extractCurrent').disabled, 'Non-YouTube download enabled');
     assert(music.getElementById('extractPlaylist').disabled, 'Non-YouTube playlist enabled');
-    result.textContent = 'PASS: popup URL controls, tabs, footer scrolling and top-level close';
+    result.textContent = 'PASS: popup URL controls, tabs, hidden scrollbars, footer scrolling and top-level close';
   } catch (e) { result.textContent = 'FAIL: ' + e.message; }
 }
 </script>

@@ -70,6 +70,16 @@
 - 시험용 설치 패키지 [Media-Toolkit-1.0.3-Beta](https://github.com/SoonCheol/Media-Toolkit-Installer/actions/runs/46922089354/artifacts/15628556492) 생성 및 업로드 확인. 41개 파일, 원본 후보 커밋 `b6aca826e6ea34ab0eece21c6986d3639c109128`, 내부 소스 ZIP SHA-256 `4da80103533ce4b7eea125637dc0220871f1110b7842c328e588bb92d3407f73`. 압축 해제 후 ValidateOnly 실행 통과, 기존 설치 manifest 해시 보존. GitHub Actions 산출물 보존 30일. 정식 릴리스/사용자 PC 실기는 미완료.
 - 원본 커밋 `621cb0e`과 비교하여 설치 CMD, 확장 ID 파일 및 공개키, 다운로드 경로 모듈, shell HTML/CSS, Link 스크립트가 동일함을 확인했다.
 
+## 2026-12-03 1.0.4 Beta 수정안
+
+- Music/Video/Link 개별 버전 표시를 제거하고 manifest의 version_name 또는 version을 공통 version.js로 표시한다. 기존 공개키 및 확장 ID 유지.
+- Chrome/Whale/Edge 설치 감지와 선택 설치 인자, 기본 경로의 Default 및 Profile N 등록 상태 읽기 전용 검사, 중복 로드 건너뛰기, 동일 Native Messaging 레지스트리 기본값 쓰기 생략. 등록 흔적은 활성화/로드 성공을 보장하지 않는다. 사용자 지정 프로필 경로는 자동 감지하지 않는다.
+- 필수 도구가 발견되지 않으면 WinGet의 정확한 패키지 ID로 설치 후 PATH를 재검색한다. ValidateOnly 및 NoDependencyInstall에서는 외부 도구 설치 금지. 이미 발견된 실행 파일이 손상됐으면 기존 검증에서 중단하며 강제 교체하지 않는다.
+- Chrome/Edge 최초 등록은 수동 Load unpacked가 필요하다. Whale 자동 로드는 기존 동작을 유지하되 미등록 프로필에 한정한다. WinGet이 설치한 외부 앱은 Media Toolkit 자체 롤백 대상이 아니다.
+- Windows CI 및 실제 사용자 PC 검증 전까지 후보 상태로 관리한다.
+
+- 팝업 외곽 높이를 590px로 제한하고 탭 영역 아래 iframe을 남은 높이에 맞춘다. 바깥 스크롤을 제거하고 Music/Video/Link 내부 스크롤바 표시만 숨긴다. 휠·키보드 스크롤 및 하단 접근을 유지한다. Chrome 렌더링 회귀 시험에 추가했다.
+
 ## 확정 개발 로드맵
 
 | 단계 | 작업 | 상태 |
@@ -100,7 +110,7 @@
 
 ## 확인한 배포 구조
 
-- 확장 manifest 버전: `1.0.3` (`1.0.3 Beta`). `manifest.json`의 공개키와 `extension-id.txt`는 보존한다.
+- 확장 manifest 후보 버전: `1.0.4` (`1.0.4 Beta`). `manifest.json`의 공개키와 `extension-id.txt`는 보존한다.
 - 최초 등록 당시 설치: CMD에서 PowerShell을 호출하며 `%LOCALAPPDATA%\MediaToolkit`에 `app/`을 `robocopy /E`로 복사한다. 번들 Python 검사, 두 Native Messaging 호스트의 launcher·manifest 생성, 현재 사용자 레지스트리 등록, Whale 압축해제 확장 로드 요청 순서다.
 - 업데이트: 수동 설치 실행 시 새 스테이징 검증 및 이전 설치 백업/예외 복구를 사용한다. 자동 업데이트 서비스 및 강제 종료 후 자동 복구는 없다.
 - Music/Video 호스트는 공용 runtime/bin을 우선 사용하고 기존 배치 경로는 호환용으로 유지한다. Deno는 번들 실행 경로에 놓이고 생성되는 launcher의 `PATH`에 추가된다.
@@ -123,4 +133,51 @@
 
 등록 작업에서는 파일 목록, 바이너리 버전과 SHA-256, 일차 소스의 인증정보 패턴을 확인했다. 실제 설치, 레지스트리 변경, 다운로드 기능 실행은 수행하지 않았다.
 
-- 1.0.9 CI follow-up: Chrome runtime permission assertion updated to include the required `scripting` permission; rerun Windows candidate checks against the corrected test.
+## 1.0.5 Beta 설치기 수정 후보
+
+- 사용자 PC에서 Chrome 제거 후 경로 기록만 남아 등록을 오판한 사례 및 Edge 호스트만 등록된 사례를 보고받았다. 등록 기록의 location, 경로, manifest 공개키에서 계산한 ID, 제거·비활성화 흔적을 검사한다. 동일 경로의 유효한 기록도 실제 실행 증명으로 취급하지 않는다.
+- `-Repair`로 기록과 무관하게 선택한 브라우저의 관리 화면을 열 수 있다. 사용자 설정을 수정하거나 보안 정책을 우회하지 않는다. 공용 파일과 확장 등록 상태를 별도로 출력한다.
+- 사용자용 설치기 출력 한글화 및 PowerShell 5.1 UTF-8 BOM. 외부 도구 자체 출력 언어는 제어하지 않는다. 사용자 PC 실기 미검증.
+
+- 1.0.5 Beta Windows CI #47054842003 성공, 설치 ZIP artifact 15695155691 생성 확인.
+
+## 1.0.6 Beta 설치 편의 개선 후보
+
+- WinGet 실행 확인 및 공식 App Installer 재등록 1회 시도, 실패 시 공식 안내 및 재실행 방법 표시. ValidateOnly 및 NoDependencyInstall에서는 재등록 금지. 사용권/UAC 승인 유지.
+- 패키지 ID, 종료 코드, 수동 설치 명령 표시. README 및 설치 안내를 설치 폴더에도 복사. 실제 WinGet 미설치 환경의 복구는 미검증; 모의 회귀와 설치 문서 확인 시험 추가.
+
+- 1.0.6 Beta Windows CI #47061340936 성공.
+
+## 1.0.7 Beta 음원 처리 개선 후보
+
+- 원본 최고 음질 기본값, 원본 전체 무변환 저장 및 패킷 경계 분할. MP3 최대 128/192/320 설정과 실제 오디오 평균 비트레이트 기반 내림. AAC 원본 우선 선택 및 기존 AAC 복사 유지. 비트레이트 미확인 시 강제 변환 금지. WAV/MP3 앨범아트 유지. 실제 사용자 다운로드 및 분할 정확도는 실기 확인 필요. 자동 시험은 별도 CI 결과에 따른다.
+
+## 1.0.8 Beta 후보
+
+- 원본 Opus를 Ogg Opus로 스트림 복사, 제목 및 선택한 JPEG 썸네일을 METADATA_BLOCK_PICTURE에 저장. MP3도 제목 태그 기록. MP3 선택지 하나로 통합(원본 이하, 최대 320 kbps). 이전 품질 값은 자동 옵션으로 호환. 기존 설치기 유지. Music MetaFill 수정 없음. Linux FFmpeg 명령 단독 시험에서 Opus 151개 오디오 패킷 해시, 한글 제목, JPEG 바이트 일치 확인. 전체 Windows CI 및 사용자 PC는 미검증.
+
+- CI #17 (47179342383) failed before FFmpeg invocation because redirected stdout used CP1252 and Korean progress output raised UnicodeEncodeError. Worker-only UTF-8 stdio and safe logging fallback added; native messaging framing untouched. Regression test simulates strict CP1252, then verifies UTF-8 output. Linux FFmpeg 7.1.5 command-level recheck: 151/151 audio packet hashes identical, Korean title exact, attached JPEG packet hash identical. Windows rebuild pending.
+
+
+## 1.0.8 Beta — 설명란 타임스탬프 추출 URL 호환 수정
+
+- `youtube.com` 및 `www.youtube.com`의 `/watch` 페이지 모두에서 설명란 추출 콘텐츠 스크립트가 주입되도록 manifest matches/host_permissions 확장.
+- 팝업의 설명란 추출 활성화 조건도 두 호스트를 허용하도록 공통 URL helper로 통일.
+- 댓글 추출은 변경하지 않음. 기존 설명란 확장 및 파싱 로직 유지.
+- `tests/test_browser_helpers.cjs`에 두 호스트 허용, HTTP·모바일·Shorts 제외 및 manifest 회귀 테스트 추가. Windows CI 대기.
+
+- Follow-up: popup now injects `Music/timeline.js` and `Music/Content.js` on demand when an already-open YouTube tab has no content-script listener. Added `scripting` permission and an idempotency guard to avoid duplicate listeners. Both video-info initialization and manual description extraction use the same retry/injection helper. Windows CI pending.
+
+
+## 1.0.8 Beta — 설명란 타임스탬프 형식 및 자동 불러오기 보완
+
+- YouTube 설명란의 `제목 (02:54)` 및 `제목 (아티스트) (02:54)` 형식을 타임스탬프 파서에서 지원하도록 수정.
+- 영상 정보 확인 후 설명란 타임스탬프를 자동으로 불러오며, 수동 버튼도 동일한 추출 함수를 사용하도록 통일.
+- 설명란 추출 실패 시 수동 버튼에 타임스탬프 미발견 상태를 표시. 댓글 추출 및 다운로드/설치 로직은 변경하지 않음.
+- 회귀 테스트에 실제 사용자 화면과 같은 괄호형 챕터 4개를 추가. Windows CI 대기.
+
+## 1.0.10 Beta — 설명란 추출 빌드 복구
+
+- 1.0.8 후보의 원본 오디오 보존, 제목 태그, 설치기 및 공통 버전 표시를 유지.
+- 설명란 자동/수동 추출 및 괄호형 타임스탬프 테스트의 줄바꿈 수정.
+- CI는 푸시된 커밋을 직접 빌드하도록 변경. Windows CI 및 사용자 실기 검증은 결과 확인 전까지 미완료.

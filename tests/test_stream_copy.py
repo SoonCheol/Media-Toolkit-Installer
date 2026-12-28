@@ -1,4 +1,6 @@
 import hashlib
+import base64
+import struct
 import json
 import os
 from pathlib import Path
@@ -31,7 +33,7 @@ class CopyFallbackTests(unittest.TestCase):
                     raise RuntimeError('simulated copy failure')
                 self.assertFalse(output.exists())
                 output.write_bytes(b'encoded')
-            with patch.object(music, 'stage', side_effect=stage), patch.object(music, 'stream_codec', return_value='aac'):
+            with patch.object(music, 'stage', side_effect=stage), patch.object(music, 'stream_codec', return_value='aac'), patch.object(music, 'audio_bitrate', return_value=98000):
                 self.assertEqual(music.extract_audio({'quality':'m4a','cover':False,'title':'track'}, url, folder), 1)
             self.assertEqual([a[a.index('-c:a')+1] for a in calls], ['copy','aac'])
             self.assertEqual((folder/'track.m4a').read_bytes(), b'encoded')
@@ -101,10 +103,57 @@ class RealCopyTests(unittest.TestCase):
         source=self.fixture('aac')
         cover=self.folder/'cover.jpg'
         self.ff('-f','lavfi','-i','color=c=blue:s=128x128','-frames:v','1','-update','1',cover)
-        commands=self.extract(source,{'quality':'mp3-192','cover':True,'title':'art'},cover)
+        commands=self.extract(source,{'quality':'mp3','cover':True,'title':'art'},cover)
         self.assertEqual(commands[0][commands[0].index('-c:v')+1],'copy')
         self.assertEqual(self.packet_hashes(cover,'v:0'),self.packet_hashes(self.folder/'art.mp3','v:0'))
-        print('PASS: MP3 album art JPEG packets preserved')
+        raw=subprocess.run([str(self.ffprobe),'-v','error','-show_format','-of','json',str(self.folder/'art.mp3')],capture_output=True,encoding='utf-8',check=True)
+        self.assertEqual(json.loads(raw.stdout)['format']['tags']['title'],'art')
+        print('PASS: MP3 album art JPEG packets preserved and title saved')
+
+    def test_original_opus_packets_title_cover_and_split(self):
+        source=self.fixture('libopus')
+        cover=self.folder/'cover.jpg'
+        self.ff('-f','lavfi','-i','color=c=blue:s=128x128','-frames:v','1','-update','1',cover)
+        commands=self.extract(source,{'quality':'original','cover':True,'title':'한글 원본'},cover)
+        output=self.folder/'한글 원본.opus'
+        self.assertEqual(commands[0][commands[0].index('-c:a')+1],'copy')
+        self.assertEqual(self.packet_hashes(source,'a:0'),self.packet_hashes(output,'a:0'))
+        self.assertEqual(stream_codec(output,self.ffprobe,'a:0'),'opus')
+        raw=subprocess.run([str(self.ffprobe),'-v','error','-show_streams','-show_format','-of','json',str(output)],capture_output=True,encoding='utf-8',check=True)
+        info=json.loads(raw.stdout)
+        self.assertIn('ogg',info['format']['format_name'])
+        tags={k.lower():v for k,v in info['streams'][0].get('tags',{}).items()}
+        self.assertEqual(tags.get('title'),'한글 원본')
+        self.assertEqual(self.packet_hashes(cover,'v:0'),self.packet_hashes(output,'v:0'))
+        self.ff('-i',output,'-map','0:a:0','-f','null','-')
+        commands=self.extract(source,{'quality':'original','cover':True,'title':'split','tracks':[(0,'orig-first'),(2,'orig-second')]},cover)
+        self.assertTrue(all(a[a.index('-c:a')+1]=='copy' for a in commands))
+        for name,duration in [('01. orig-first.opus',2),('02. orig-second.opus',3)]:
+            output=self.folder/name
+            self.assertEqual(stream_codec(output,self.ffprobe,'a:0'),'opus')
+            self.assertAlmostEqual(audio_duration(output,self.ffprobe),duration,delta=0.12)
+            self.assertEqual(self.packet_hashes(cover,'v:0'),self.packet_hashes(output,'v:0'))
+            self.ff('-i',output,'-map','0:a:0','-f','null','-')
+        print('PASS: Ogg Opus audio packets, title, JPEG cover and split decode')
+
+    def test_original_aac_keeps_m4a_bytes(self):
+        source=self.fixture('aac')
+        self.assertEqual(self.extract(source,{'quality':'original','cover':False,'title':'aac-original'}),[])
+        self.assertEqual(source.read_bytes(),(self.folder/'aac-original.m4a').read_bytes())
+
+    def test_mp3_cap_uses_actual_opus_bitrate(self):
+        from media_info import audio_bitrate
+        source=self.folder/'98k.webm'
+        self.ff('-f','lavfi','-i','sine=frequency=440:duration=10','-c:a','libopus','-b:a','98k','-vbr','off',source)
+        rate=audio_bitrate(source,self.ffprobe)
+        self.assertGreater(rate,96000)
+        self.assertLess(rate,112000)
+        commands=self.extract(source,{'quality':'mp3','cover':False,'title':'limited'})
+        self.assertEqual(commands[0][commands[0].index('-b:a')+1],'96k')
+        output=self.folder/'limited.mp3'
+        self.assertLess(audio_bitrate(output,self.ffprobe),rate)
+        self.assertLess(output.stat().st_size,source.stat().st_size*1.1)
+        print(f'PASS: source {rate} bps -> 96k MP3, not 320k')
 
     def test_measure_aac_copy_against_reencode(self):
         source=self.fixture('aac',60)

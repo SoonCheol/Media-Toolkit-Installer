@@ -57,4 +57,73 @@ try {
         Assert ($null -ne $verified) 'Python probe failed; CI requires Python 3.12+'
         Write-Host 'PASS: Python version/path probe'
     }
+
+    # Synthetic browser profiles: no real user profile is read or changed.
+    $profileRoot = Join-Path $root 'BrowserData'
+    $default = Join-Path $profileRoot 'Default'
+    $second = Join-Path $profileRoot 'Profile 1'
+    $third = Join-Path $profileRoot 'Profile 2'
+    New-Item -ItemType Directory -Path $default,$second,$third | Out-Null
+    $id = 'eachehcgdlahklfcoakccolipldafmdi'
+    $extensionDir = Join-Path $root 'Extension'
+    New-Item -ItemType Directory -Path $extensionDir | Out-Null
+    Copy-Item -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'app\manifest.json') -Destination $extensionDir
+    $prefs = Join-Path $default 'Secure Preferences'
+    $entry = @{ path=$extensionDir.Replace('\','/'); location=4 }
+    $data = @{ extensions=@{ settings=@{ $id=$entry } } }
+    [IO.File]::WriteAllText($prefs, ($data | ConvertTo-Json -Depth 8))
+    $hash = (Get-FileHash -LiteralPath $prefs).Hash
+    [IO.File]::WriteAllText((Join-Path $second 'Preferences'),'{"extensions":{"settings":{}}}')
+    [IO.File]::WriteAllText((Join-Path $third 'Preferences'),'{invalid')
+    $profiles = @(Get-BrowserProfiles $profileRoot $id)
+    Assert ($profiles.Count -eq 3) 'Expected three browser profiles'
+    Assert (($profiles | Where-Object Name -eq 'Default').State -eq 'Registered') 'Existing extension not detected'
+    Assert (($profiles | Where-Object Name -eq 'Profile 1').State -eq 'Missing') 'Missing extension not detected'
+    Assert (($profiles | Where-Object Name -eq 'Profile 2').State -eq 'Unknown') 'Unreadable profile not distinguished'
+    Assert ((Get-FileHash -LiteralPath $prefs).Hash -eq $hash) 'Browser preferences changed'
+    Assert ((Get-BrowserProfiles (Join-Path $root 'not-yet-created') $id).State -eq 'Missing') 'Fresh browser not detected'
+    New-Item -ItemType Directory -Path (Join-Path $second "Extensions\$id") -Force | Out-Null
+    Assert ((Get-ProfileExtensionState $second $id).State -eq 'Unknown') 'Orphan extension folder treated as installed'
+    Assert ((Get-ProfileExtensionState $default $id).Path -eq $extensionDir) 'Path normalization failed'
+    $entry.Remove('location')
+    [IO.File]::WriteAllText($prefs, ($data | ConvertTo-Json -Depth 8))
+    Assert ((Get-ProfileExtensionState $default $id).State -eq 'Unknown') 'Path-only residual entry incorrectly registered'
+    $entry.location = 4
+    $entry.state = 0
+    [IO.File]::WriteAllText($prefs, ($data | ConvertTo-Json -Depth 8))
+    Assert ((Get-ProfileExtensionState $default $id).State -eq 'Unknown') 'Disabled extension incorrectly registered'
+    $entry.Remove('state')
+    $data.extensions.external_uninstalls = @($id)
+    [IO.File]::WriteAllText($prefs, ($data | ConvertTo-Json -Depth 8))
+    Assert ((Get-ProfileExtensionState $default $id).State -eq 'Missing') 'Removed extension incorrectly registered'
+    $data.extensions.Remove('external_uninstalls')
+    $entry.path = Join-Path $root 'MissingExtension'
+    [IO.File]::WriteAllText($prefs, ($data | ConvertTo-Json -Depth 8))
+    Assert ((Get-ProfileExtensionState $default $id).State -eq 'Unknown') 'Missing manifest incorrectly registered'
+    Write-Host 'PASS: registered/missing/unknown, residual entries, disabled/removed extension, normalized paths and settings preserved'
+
+    $fakePrograms = Join-Path $root 'Programs'
+    foreach ($relative in 'Google\Chrome\Application\chrome.exe','Microsoft\Edge\Application\msedge.exe') {
+        $exe = Join-Path $fakePrograms $relative
+        New-Item -ItemType Directory -Path (Split-Path -Parent $exe) -Force | Out-Null
+        [IO.File]::WriteAllText($exe,'fixture')
+    }
+    $targets = @(Get-BrowserTargets $root @($fakePrograms) 'All')
+    Assert ($targets.Count -eq 2 -and $targets.Name -contains 'Chrome' -and $targets.Name -contains 'Edge') 'Automatic browser detection incorrect'
+    Assert ((Get-BrowserTargets $root @($fakePrograms) 'Edge').Name -eq 'Edge') 'Edge selection incorrect'
+    Assert (@(Get-BrowserTargets $root @($fakePrograms) 'Whale').Count -eq 0) 'Uninstalled browser not skipped'
+    $blocked = $false
+    try { Install-Dependency 'test.package' $false } catch { $blocked = $_.Exception.Message -like '*test.package*' }
+    Assert $blocked 'Dependency install must be disabled during validation'
+    $calls = @{ Probe=0; Register=0; Refresh=0 }
+    $result = Resolve-WinGet { $calls.Probe++; 'winget-fixture.exe' } { $calls.Register++ } { $calls.Refresh++ }
+    Assert ($result -eq 'winget-fixture.exe' -and $calls.Probe -eq 1 -and $calls.Register -eq 0) 'Existing WinGet should not be registered'
+    $calls.Probe = 0
+    $result = Resolve-WinGet { $calls.Probe++; if ($calls.Probe -eq 2) { 'recovered-winget.exe' } } { $calls.Register++ } { $calls.Refresh++ }
+    Assert ($result -eq 'recovered-winget.exe' -and $calls.Register -eq 1 -and $calls.Refresh -eq 1) 'Missing WinGet should attempt registration and recheck'
+    $failed = $false
+    try { Resolve-WinGet {} { throw 'simulated App Installer failure' } {} } catch { $failed = $_.Exception.Message -like '*learn.microsoft.com*' }
+    Assert $failed 'Failed registration should provide official fallback'
+    Write-Host 'PASS: browser targeting, dependency guard and mocked WinGet registration recovery'
+
 } finally { Remove-Item -LiteralPath $root -Recurse -Force }

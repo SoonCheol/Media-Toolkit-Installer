@@ -1,4 +1,4 @@
-# Real runtime and installation smoke test. Restricted to disposable GitHub Windows runners.
+﻿# Real runtime and installation smoke test. Restricted to disposable GitHub Windows runners.
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') { throw 'Run this script only in disposable Windows CI.' }
 $root = Split-Path -Parent $PSScriptRoot
@@ -15,6 +15,11 @@ Run-Installer @('-ValidateOnly')
 Assert (!(Test-Path -LiteralPath $destination)) 'ValidateOnly changed destination'
 Write-Host 'PASS: real staging validation without installation'
 Run-Installer @('-NoBrowserLaunch')
+foreach ($doc in 'README.md','설치-안내.md') {
+    $file = Join-Path $destination $doc
+    Assert (Test-Path -LiteralPath $file -PathType Leaf) 'Installed help document missing'
+    Assert ((Get-Content -LiteralPath $file -Raw -Encoding UTF8).Contains('%LOCALAPPDATA%\MediaToolkit')) 'Installed help missing common path'
+}
 $bin = Join-Path $destination 'runtime\bin'
 foreach ($name in 'ffmpeg.exe','ffprobe.exe','yt-dlp.exe','deno.exe') {
     Assert (Test-Path -LiteralPath (Join-Path $bin $name) -PathType Leaf) "Missing shared runtime $name"
@@ -33,7 +38,7 @@ foreach ($feature in 'music','video') {
     $id = (Get-Content -LiteralPath (Join-Path $root 'app\extension-id.txt') -Raw).Trim()
     Assert ($manifest.allowed_origins.Count -eq 1 -and $manifest.allowed_origins[0] -eq "chrome-extension://$id/") 'Extension origin changed'
     $registered = 0
-    foreach ($registry in 'Software\Google\Chrome\NativeMessagingHosts','Software\Naver\Naver Whale\NativeMessagingHosts') {
+    foreach ($registry in 'Software\Google\Chrome\NativeMessagingHosts','Software\Naver\Naver Whale\NativeMessagingHosts','Software\Microsoft\Edge\NativeMessagingHosts') {
         $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("$registry\$name")
         if ($key) {
             try {

@@ -103,3 +103,22 @@ class RealMediaTests(unittest.TestCase):
                 result = subprocess.run([str(bin_dir / 'ffprobe.exe'), '-v', 'error', '-show_entries', 'stream=codec_name', '-of', 'json', str(output)], capture_output=True, text=True, check=True)
                 self.assertEqual([s['codec_name'] for s in json.loads(result.stdout)['streams']], [codec, 'aac'])
                 subprocess.run([ffmpeg, '-v', 'error', '-i', str(output), '-f', 'null', '-'], check=True)
+
+
+class BitrateTests(unittest.TestCase):
+    def test_supported_mp3_rate_does_not_exceed_source_or_cap(self):
+        for bps,cap,expected in [(98000,320,96),(128000,320,128),(256000,192,192),(256000,320,256),(98000,128,96),(31000,320,24)]:
+            self.assertEqual(music.mp3_target(bps,cap),expected)
+        with self.assertRaises(ValueError):
+            music.mp3_target(7000,320)
+
+    def test_vbr_packet_average_excludes_container(self):
+        from media_info import audio_bitrate
+        responses = [Mock(stdout=json.dumps({'streams':[{}]})), Mock(stdout=json.dumps({'streams':[{'duration':'2'}]})), Mock(stdout=json.dumps({'packets':[{'size':'12000'},{'size':'12500'}]}))]
+        with patch('media_info.subprocess.run',side_effect=responses):
+            self.assertEqual(audio_bitrate('source','ffprobe'),98000)
+
+    def test_aac_selection_and_conversion_cap(self):
+        self.assertIn('acodec^=mp4a',music.audio_format('m4a'))
+        self.assertEqual(music.audio_format('original'),'bestaudio')
+        self.assertEqual(music.encoding_args('m4a',98000)[3],'98k')

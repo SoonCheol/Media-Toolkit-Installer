@@ -51,8 +51,8 @@ class SharedCommandTests(unittest.TestCase):
             else:
                 Path(args[-1]).write_bytes(b'encoded')
         calls = []
-        with patch.object(music, 'BIN', self.bin), patch.object(music, 'stage', side_effect=stage):
-            self.assertEqual(music.extract_audio({'quality': 'mp3-320', 'cover': False, 'title': 'track'}, url, self.root), 1)
+        with patch.object(music, 'BIN', self.bin), patch.object(music, 'stage', side_effect=stage), patch.object(music, 'audio_bitrate', return_value=98000):
+            self.assertEqual(music.extract_audio({'quality': 'mp3', 'cover': False, 'title': 'track'}, url, self.root), 1)
         self.assertEqual(calls[0][0], str(self.bin / 'yt-dlp.exe'))
         self.assertEqual(calls[0][calls[0].index('--ffmpeg-location') + 1], str(self.bin))
         self.assertEqual(calls[1][0], str(self.bin / 'ffmpeg.exe'))

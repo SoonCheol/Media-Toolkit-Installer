@@ -1,3 +1,5 @@
+if (!globalThis.__mediaToolkitMusicContentInstalled) {
+globalThis.__mediaToolkitMusicContentInstalled = true;
 // Content Script - v1.2 - 자동로드 제거 버전 (수동 버튼으로만 불러오기)
 function sanitizeTitle(title) {
   if (!title) return 'YouTube_Music';
@@ -126,3 +128,5 @@ chrome.runtime.onMessage.addListener(function(msg, sender, sendResponse){
   }
 });
 
+
+}

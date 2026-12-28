@@ -1,4 +1,5 @@
 @echo off
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Install.ps1"
-if errorlevel 1 echo Installation failed. See the error above.
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Install.ps1" %*
+set "MT_EXIT=%ERRORLEVEL%"
 pause
+exit /b %MT_EXIT%

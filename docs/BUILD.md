@@ -4,7 +4,7 @@
 
 ## 소스 전용 시험용 ZIP
 
-1.0.3 Beta 소스 설치 패키지는 타사 바이너리를 포함하지 않는다. 검증된 원본 커밋으로부터 `tests/build_source_package.py`로 생성하며 SHA-256 확인 파일을 함께 제공한다. Python 3.12 이상과 실행 가능한 yt-dlp/FFmpeg/FFprobe/Deno는 기존 설치 또는 시스템 PATH에서 활용한다. 아래 표는 최초 원본의 번들 재구성 기록이다.
+1.0.6 Beta 소스 설치 패키지는 타사 바이너리를 포함하지 않는다. 검증된 원본 커밋으로부터 `tests/build_source_package.py`로 생성하며 SHA-256 확인 파일을 함께 제공한다. Python 3.12 이상과 실행 가능한 yt-dlp/FFmpeg/FFprobe/Deno는 기존 설치 또는 시스템 PATH에서 활용한다. 아래 표는 최초 원본의 번들 재구성 기록이다.
 
 ## 필요한 도구와 버전 (원본 번들 기록)
 
