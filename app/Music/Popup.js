@@ -19,6 +19,24 @@ function requestMusicHost(payload) {
 }
 
 let currentInfo = null;
+async function sendContentMessage(tab, message) {
+  try { return await chrome.tabs.sendMessage(tab.id, message); }
+  catch (error) {
+    await chrome.scripting.executeScript({target:{tabId:tab.id},files:['Music/timeline.js','Music/Content.js']});
+    return await chrome.tabs.sendMessage(tab.id, message);
+  }
+}
+async function loadDescriptionTimeline(tab) {
+  const info = await sendContentMessage(tab,{type:'GET_DESCRIPTION_TIMELINE'});
+  const tracks = parseTimeline(info?.timelineSource || '');
+  if (tracks.length) {
+    const area = document.getElementById('timelineInput');
+    area.value = tracks.map(({time,name}) => time+' '+name).join('\\n');
+    renderTracks(tracks);
+  }
+  return tracks;
+}
+
 
 function renderTracks(tracks) {
   const infoEl = document.getElementById('parseInfo');
@@ -86,7 +104,7 @@ async function loadVideoInfo() {
   }
   const title = (tab.title || 'YouTube_Music').replace(/\s*-\s*YouTube(?: Music)?$/, '');
   const original = new URL(tab.url);
-  const hasDescription = original.protocol === 'https:' && original.hostname === 'www.youtube.com' && original.pathname === '/watch';
+  const hasDescription = original.protocol === 'https:' && ['www.youtube.com','youtube.com'].includes(original.hostname) && original.pathname === '/watch';
   currentInfo = {
     url: media.videoUrl, videoId: media.videoId, title,
     safeTitle: title.replace(/[\\/:*?"<>|]/g, '_'),
@@ -94,11 +112,12 @@ async function loadVideoInfo() {
   };
   if (hasDescription) {
     try {
-      const info = await chrome.tabs.sendMessage(tab.id, { type: 'GET_VIDEO_INFO' });
+      const info = await sendContentMessage(tab, { type: 'GET_VIDEO_INFO' });
       if (info?.videoId === media.videoId) {
         currentInfo.title = info.title || title;
         currentInfo.safeTitle = (info.safeTitle || currentInfo.safeTitle).replace(/[\\/:*?"<>|]/g, '_');
         fetchButton.disabled = false;
+        try { await loadDescriptionTimeline(tab); } catch (error) { console.error(error); }
       }
     } catch (e) { console.error(e); }
   }
@@ -133,7 +152,7 @@ document.getElementById('fetchDescBtn').addEventListener('click', async function
   btn.disabled = true;
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const info = await chrome.tabs.sendMessage(tab.id, { type: 'GET_DESCRIPTION_TIMELINE' });
+    const info = { timelineSource: (await loadDescriptionTimeline(tab)).map(({time,name}) => time+' '+name).join('\\n') };
     const source = info.timelineSource || '';
     if (!source) {
       btn.textContent = originalText;
