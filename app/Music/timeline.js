@@ -3,7 +3,7 @@ function parseTimeline(text) {
   for (const line of text.split(/\r?\n/)) {
     let match = line.match(/^\s*(?:\d{1,3}\.\s*)?\[?(\d{1,4}:[0-5]\d(?::[0-5]\d)?)\]?(?![\d:])(?:\s*[-–·•]\s*|\s*)\s*(.*)$/);
     if (!match) {
-      const suffix = line.match(/^\s*(.+?)\s+(?:[-–·•]\s*)?\[?(\d{1,4}:[0-5]\d(?::[0-5]\d)?)\]?\s*$/);
+      const suffix = line.match(/^\s*(.+?)\s+(?:[-–·•]\s*)?(?:\(\s*)?\[?(\d{1,4}:[0-5]\d(?::[0-5]\d)?)\]?(?:\s*\))?\s*$/);
       if (suffix) match = [suffix[0], suffix[2], suffix[1].replace(/\s*[-–·•]\s*$/, '')];
     }
     if (!match) continue;
