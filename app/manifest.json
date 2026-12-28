@@ -6,7 +6,8 @@
   "permissions": [
     "activeTab",
     "nativeMessaging",
-    "tabs"
+    "tabs",
+    "scripting"
   ],
   "host_permissions": [
     "https://www.youtube.com/*",

@@ -29,3 +29,13 @@ assert.deepEqual(JSON.parse(JSON.stringify(tracks)).map(t => [t.time, t.name]), 
   ['00:00','First song'], ['01:00','Longer title'], ['03:00','Third'], ['9999:59:59','Huge']
 ]);
 console.log('PASS: ' + fixtures.length + ' shared URL fixtures and timeline regression');
+
+const manifestSource = JSON.parse(fs.readFileSync(path.join(root, 'app/manifest.json'), 'utf8'));
+assert(manifestSource.permissions.includes('scripting'), 'dynamic injection permission required');
+const popupSource = fs.readFileSync(path.join(root, 'app/Music/Popup.js'), 'utf8');
+assert(popupSource.includes('chrome.scripting.executeScript'), 'existing tabs must receive content script on demand');
+assert(popupSource.includes("files: ['Music/timeline.js', 'Music/Content.js']"));
+assert(popupSource.includes("sendContentMessage(tab, { type: 'GET_VIDEO_INFO' })"));
+assert(popupSource.includes("sendContentMessage(tab, { type: 'GET_DESCRIPTION_TIMELINE' })"));
+const contentSource = fs.readFileSync(path.join(root, 'app/Music/Content.js'), 'utf8');
+assert(contentSource.includes('__mediaToolkitMusicContentInstalled'), 'dynamic injection must be idempotent');

@@ -28,6 +28,19 @@ function requestMusicHost(payload) {
 
 let currentInfo = null;
 
+async function sendContentMessage(tab, message) {
+  try {
+    return await chrome.tabs.sendMessage(tab.id, message);
+  } catch (firstError) {
+    // The tab may have been open before the extension was installed or reloaded.
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      files: ['Music/timeline.js', 'Music/Content.js']
+    });
+    return await chrome.tabs.sendMessage(tab.id, message);
+  }
+}
+
 function renderTracks(tracks) {
   const infoEl = document.getElementById('parseInfo');
   if (!tracks.length) {
@@ -106,7 +119,7 @@ async function loadVideoInfo() {
   };
   if (hasDescription) {
     try {
-      const info = await chrome.tabs.sendMessage(tab.id, { type: 'GET_VIDEO_INFO' });
+      const info = await sendContentMessage(tab, { type: 'GET_VIDEO_INFO' });
       if (info?.videoId === media.videoId) {
         currentInfo.title = info.title || title;
         currentInfo.safeTitle = (info.safeTitle || currentInfo.safeTitle).replace(/[\\/:*?"<>|]/g, '_');
@@ -145,7 +158,7 @@ document.getElementById('fetchDescBtn').addEventListener('click', async function
   btn.disabled = true;
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const info = await chrome.tabs.sendMessage(tab.id, { type: 'GET_DESCRIPTION_TIMELINE' });
+    const info = await sendContentMessage(tab, { type: 'GET_DESCRIPTION_TIMELINE' });
     const source = info.timelineSource || '';
     if (!source) {
       btn.textContent = originalText;

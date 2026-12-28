@@ -165,3 +165,5 @@
 - 팝업의 설명란 추출 활성화 조건도 두 호스트를 허용하도록 공통 URL helper로 통일.
 - 댓글 추출은 변경하지 않음. 기존 설명란 확장 및 파싱 로직 유지.
 - `tests/test_browser_helpers.cjs`에 두 호스트 허용, HTTP·모바일·Shorts 제외 및 manifest 회귀 테스트 추가. Windows CI 대기.
+
+- Follow-up: popup now injects `Music/timeline.js` and `Music/Content.js` on demand when an already-open YouTube tab has no content-script listener. Added `scripting` permission and an idempotency guard to avoid duplicate listeners. Both video-info initialization and manual description extraction use the same retry/injection helper. Windows CI pending.
