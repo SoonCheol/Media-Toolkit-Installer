@@ -98,8 +98,7 @@ async function loadVideoInfo() {
     return;
   }
   const title = (tab.title || 'YouTube_Music').replace(/\s*-\s*YouTube(?: Music)?$/, '');
-  const original = new URL(tab.url);
-  const hasDescription = original.protocol === 'https:' && original.hostname === 'www.youtube.com' && original.pathname === '/watch';
+  const hasDescription = isYouTubeWatchUrl(tab.url);
   currentInfo = {
     url: media.videoUrl, videoId: media.videoId, title,
     safeTitle: title.replace(/[\\/:*?"<>|]/g, '_'),

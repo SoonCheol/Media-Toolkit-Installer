@@ -157,3 +157,11 @@
 - 원본 Opus를 Ogg Opus로 스트림 복사, 제목 및 선택한 JPEG 썸네일을 METADATA_BLOCK_PICTURE에 저장. MP3도 제목 태그 기록. MP3 선택지 하나로 통합(원본 이하, 최대 320 kbps). 이전 품질 값은 자동 옵션으로 호환. 기존 설치기 유지. Music MetaFill 수정 없음. Linux FFmpeg 명령 단독 시험에서 Opus 151개 오디오 패킷 해시, 한글 제목, JPEG 바이트 일치 확인. 전체 Windows CI 및 사용자 PC는 미검증.
 
 - CI #17 (47179342383) failed before FFmpeg invocation because redirected stdout used CP1252 and Korean progress output raised UnicodeEncodeError. Worker-only UTF-8 stdio and safe logging fallback added; native messaging framing untouched. Regression test simulates strict CP1252, then verifies UTF-8 output. Linux FFmpeg 7.1.5 command-level recheck: 151/151 audio packet hashes identical, Korean title exact, attached JPEG packet hash identical. Windows rebuild pending.
+
+
+## 1.0.8 Beta — 설명란 타임스탬프 추출 URL 호환 수정
+
+- `youtube.com` 및 `www.youtube.com`의 `/watch` 페이지 모두에서 설명란 추출 콘텐츠 스크립트가 주입되도록 manifest matches/host_permissions 확장.
+- 팝업의 설명란 추출 활성화 조건도 두 호스트를 허용하도록 공통 URL helper로 통일.
+- 댓글 추출은 변경하지 않음. 기존 설명란 확장 및 파싱 로직 유지.
+- `tests/test_browser_helpers.cjs`에 두 호스트 허용, HTTP·모바일·Shorts 제외 및 manifest 회귀 테스트 추가. Windows CI 대기.

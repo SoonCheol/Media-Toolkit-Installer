@@ -31,3 +31,13 @@ function parseMediaUrl(value) {
     playlistUrl: playlistId ? 'https://www.youtube.com/playlist?list=' + playlistId : ''
   };
 }
+
+// Description extraction content script is injected on both canonical YouTube hosts.
+function isYouTubeWatchUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' &&
+      ['www.youtube.com', 'youtube.com'].includes(url.hostname) &&
+      url.pathname === '/watch';
+  } catch { return false; }
+}

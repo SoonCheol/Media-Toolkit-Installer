@@ -10,7 +10,8 @@
   ],
   "host_permissions": [
     "https://www.youtube.com/*",
-    "https://*.ytimg.com/*"
+    "https://*.ytimg.com/*",
+    "https://youtube.com/*"
   ],
   "action": {
     "default_popup": "shell.html",
@@ -31,7 +32,8 @@
   "content_scripts": [
     {
       "matches": [
-        "https://www.youtube.com/*"
+        "https://www.youtube.com/*",
+        "https://youtube.com/*"
       ],
       "js": [
         "Music/timeline.js",
