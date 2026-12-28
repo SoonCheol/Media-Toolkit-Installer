@@ -48,7 +48,7 @@ async function main() {
     }
     console.log('PASS: all three panels display the installed manifest version ' + version);
     const perms = await evaluate('chrome.runtime.getManifest().permissions');
-    assert.deepEqual(perms.slice().sort(),['activeTab','nativeMessaging','tabs']);
+    assert.deepEqual(perms.slice().sort(),['activeTab','nativeMessaging','scripting','tabs']);
     const info = await evaluate("chrome.tabs.query({active:true,currentWindow:true}).then(tabs=>tabs.map(t=>({url:t.url,title:t.title})))");
     assert(info.length && typeof info[0].url==='string','tabs permission failed');
     const responses = await evaluate(String.raw`(async()=>{
