@@ -20,7 +20,7 @@ def main():
     extension_id = (installed / "extension-id.txt").read_text().strip()
     digest = hashlib.sha256(base64.b64decode(manifest["key"])).hexdigest()[:32]
     assert "".join(chr(97 + int(x, 16)) for x in digest) == extension_id
-    assert set(manifest["permissions"]) == {"activeTab", "nativeMessaging", "tabs"}
+    assert set(manifest["permissions"]) == {"activeTab", "nativeMessaging", "scripting", "tabs"}
     assert "background" not in manifest
     chrome = Path(os.environ["MT_CHROME_TEST"])
     assert chrome.is_file()
