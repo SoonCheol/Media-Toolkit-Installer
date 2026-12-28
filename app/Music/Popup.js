@@ -50,6 +50,17 @@ function renderTracks(tracks) {
   infoEl.textContent = tracks.length + ' 트랙';
 }
 
+async function loadDescriptionTimeline(tab) {
+  const info = await sendContentMessage(tab, { type: 'GET_DESCRIPTION_TIMELINE' });
+  const tracks = parseTimeline(info?.timelineSource || '');
+  if (tracks.length) {
+    const input = document.getElementById('timelineInput');
+    input.value = tracks.map(({time, name}) => time + ' ' + name).join('\n');
+  }
+  renderTracks(tracks);
+  return tracks;
+}
+
 let pendingDownload = null;
 
 function showConfirmModal(tracks, safeTitle){
@@ -124,6 +135,7 @@ async function loadVideoInfo() {
         currentInfo.title = info.title || title;
         currentInfo.safeTitle = (info.safeTitle || currentInfo.safeTitle).replace(/[\\/:*?"<>|]/g, '_');
         fetchButton.disabled = false;
+        try { await loadDescriptionTimeline(tab); } catch (e) { console.error('설명란 타임스탬프 자동 불러오기 실패:', e); }
       }
     } catch (e) { console.error(e); }
   }
@@ -158,16 +170,11 @@ document.getElementById('fetchDescBtn').addEventListener('click', async function
   btn.disabled = true;
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const info = await sendContentMessage(tab, { type: 'GET_DESCRIPTION_TIMELINE' });
-    const source = info.timelineSource || '';
-    if (!source) {
-      btn.textContent = originalText;
-      btn.disabled = false;
+    const parsedTracks = await loadDescriptionTimeline(tab);
+    if (!parsedTracks.length) {
+      btn.textContent = '타임스탬프를 찾지 못했습니다';
       return;
     }
-    const parsedTracks = parseTimeline(source);
-    textarea.value = parsedTracks.map(({time, name}) => time + ' ' + name).join('\n');
-    renderTracks(parsedTracks);
   } catch(e) {
     console.error(e);
   } finally {

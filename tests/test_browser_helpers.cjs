@@ -39,3 +39,23 @@ assert(popupSource.includes("sendContentMessage(tab, { type: 'GET_VIDEO_INFO' })
 assert(popupSource.includes("sendContentMessage(tab, { type: 'GET_DESCRIPTION_TIMELINE' })"));
 const contentSource = fs.readFileSync(path.join(root, 'app/Music/Content.js'), 'utf8');
 assert(contentSource.includes('__mediaToolkitMusicContentInstalled'), 'dynamic injection must be idempotent');
+
+const chapterDescription = [
+  '01. 별이 빛나는 밤에 (Merci Cherie) (00:00)',
+  '02. 밤의 디스코 쇼 (Adieu, Jolie Candy) (02:54)',
+  '03. 밤의 플랫폼 (Isadora) (05:48)',
+  '04. 밤을 잊은 그대에게 (Le Reine de Saba) (08:46)'
+].join('\\n');
+assert.deepEqual(
+  JSON.parse(JSON.stringify(context.parseTimeline(chapterDescription))).map(t => [t.time, t.name]),
+  [
+    ['00:00', '별이 빛나는 밤에 (Merci Cherie)'],
+    ['02:54', '밤의 디스코 쇼 (Adieu, Jolie Candy)'],
+    ['05:48', '밤의 플랫폼 (Isadora)'],
+    ['08:46', '밤을 잊은 그대에게 (Le Reine de Saba)']
+  ],
+  'YouTube chapter timestamps in trailing parentheses must parse'
+);
+const musicPopupSource = fs.readFileSync(path.join(root, 'app/Music/Popup.js'), 'utf8');
+assert(musicPopupSource.includes('await loadDescriptionTimeline(tab)'), 'auto extraction should run after video info');
+assert(musicPopupSource.includes('const parsedTracks = await loadDescriptionTimeline(tab)'), 'manual button should share the same extraction path');

@@ -167,3 +167,11 @@
 - `tests/test_browser_helpers.cjs`에 두 호스트 허용, HTTP·모바일·Shorts 제외 및 manifest 회귀 테스트 추가. Windows CI 대기.
 
 - Follow-up: popup now injects `Music/timeline.js` and `Music/Content.js` on demand when an already-open YouTube tab has no content-script listener. Added `scripting` permission and an idempotency guard to avoid duplicate listeners. Both video-info initialization and manual description extraction use the same retry/injection helper. Windows CI pending.
+
+
+## 1.0.8 Beta — 설명란 타임스탬프 형식 및 자동 불러오기 보완
+
+- YouTube 설명란의 `제목 (02:54)` 및 `제목 (아티스트) (02:54)` 형식을 타임스탬프 파서에서 지원하도록 수정.
+- 영상 정보 확인 후 설명란 타임스탬프를 자동으로 불러오며, 수동 버튼도 동일한 추출 함수를 사용하도록 통일.
+- 설명란 추출 실패 시 수동 버튼에 타임스탬프 미발견 상태를 표시. 댓글 추출 및 다운로드/설치 로직은 변경하지 않음.
+- 회귀 테스트에 실제 사용자 화면과 같은 괄호형 챕터 4개를 추가. Windows CI 대기.
